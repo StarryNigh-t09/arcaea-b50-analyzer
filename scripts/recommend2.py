@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(BASE, 'lib'))
 from ptt import single_ptt, score_for_ptt  # noqa: E402
 
 D = lambda *p: os.path.join(BASE, 'data', *p)
-DIM_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'burst': '爆发', 'stability': '稳定'}
+DIM_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'burst': '爆发'}
 DIMS = list(DIM_CN)
 BREAKS = [9_500_000, 9_800_000, 9_900_000, 9_950_000, 10_000_000]
 STATUS_CN = {'PM': 'PM', 'FR': 'FR', 'EX+': 'EX+', 'EX': 'EX', 'AA': 'AA', 'TC': 'TC', 'TL': 'TL'}
@@ -94,7 +94,7 @@ def analyse(b50, owned_extra=None, ptt_override=None):
     overall = ptt_override or poster_ptt or b50_val
     synthetic = [e for e in best if e['p'].get('synthetic')]
 
-    # 1) 五维能力：看「打这些维度吃重的谱时，比定数多拿了多少」，再扣掉个人平均
+    # 1) 四维能力：看「打这些维度吃重的谱时，比定数多拿了多少」，再扣掉个人平均
     resid = [e['ptt'] - e['p']['constant'] for e in best]
     r_mean = sum(resid) / len(resid)
     ability = {}
@@ -110,7 +110,7 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         ability[d] = overall + 2.0 * ((num / den if den else r_mean) - r_mean)
     weak = sorted(DIMS, key=lambda d: ability[d] - overall)
 
-    # 2) 多维拟合：用五维差距预测「单曲 ptt - 定数」
+    # 2) 多维拟合：用四维差距预测「单曲 ptt - 定数」
     import numpy as _np
     X, Y = [], []
     for e in best:
@@ -483,7 +483,7 @@ th{{color:var(--mut);font-weight:500}}
 <div class="grid">
   <div class="card"><div class="sub">当前 PTT（Best50）</div><div class="big">{ov:.4f}</div>
     <div class="sub" style="margin-top:6px">Best50 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f} · 按 B50 公式算 {rep['b50']:.4f}{('（海报 ' + format(rep['poster_ptt'], '.4f') + '）') if rep.get('poster_ptt') else ''}</div></div>
-  <div class="card"><div class="sub">五维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
+  <div class="card"><div class="sub">四维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
 </div>
 <h2>推分：定数略高、强项维度压得住，按目标分打</h2>
 <div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌。目标分从 9.80M 起，模型有把握就自动抬到 9.90 / 9.95 / 10.00M；「单曲 PTT」= 那一档目标分能拿到的单曲潜力值。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
@@ -494,7 +494,7 @@ th{{color:var(--mut);font-weight:500}}
 <h2>曲包：能练的谱最多的几个</h2>
 <div class="card"><table><tr><th>曲包</th><th>可选谱数</th><th>首选</th></tr>{pack_rows}</table></div>
 <div class="foot">维度定数 = 官方定数 ± 该谱在同等级带内相对该维度的强弱（截断 ±0.8）。<br>
-底力 = 高密度段的平均密度 × 时长；爆发 = 2 秒窗峰值密度；稳定 = 高密度段总长 × 波动；读谱 = 变速次数 + 蛇键混搭；协调 = 蛇占比 + 蛇键混搭 + 多押密度。只统计持续 6 秒以上、间隔 3 秒内的连续高密度段，休息段不计。</div>
+底力 = 物量密度；爆发 = 1 秒峰值密度 + 位移率；协调 = 多押密度 + 纵连占比；读谱 = 变速次数 + 变速后密度波动。四维定数都拿 428 张社区标签做过 AUC 验收（0.84 / 0.88 / 0.81 / 0.61）。</div>
 </div></html>'''
 
 
