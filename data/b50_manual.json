@@ -1,7 +1,41 @@
 {
-  "_note": "海报里 OCR 认不出的卡，人工用曲绘确认后写在这里；index 是卡片上的 #编号",
-  "cards": [
-    {"index": 34, "song_id": "ichirin", "difficulty": "FTR", "title": "〇、", "how": "曲绘比对：黑帽衫+VR 头显+吸管，与 ichirin 曲绘一致"},
-    {"index": 45, "song_id": "sacrosanct", "difficulty": "PRS", "title": "⊥⊬", "how": "曲绘比对：灰白披风人物+黑紫碎块，与 sacrosanct 曲绘一致"}
-  ]
+ "_note": "海报里 OCR 认不出的卡，人工用曲绘确认后写在这里；index 是卡片上的 #编号",
+ "cards": [
+  {
+   "index": 34,
+   "song_id": "ichirin",
+   "difficulty": "FTR",
+   "title": "〇、",
+   "how": "曲绘比对：黑帽衫+VR 头显+吸管，与 ichirin 曲绘一致"
+  },
+  {
+   "index": 45,
+   "song_id": "sacrosanct",
+   "difficulty": "PRS",
+   "title": "⊥⊬",
+   "how": "曲绘比对：灰白披风人物+黑紫碎块，与 sacrosanct 曲绘一致"
+  },
+  {
+   "match": {
+    "difficulty": "FTR",
+    "constant": 9.5,
+    "notes": 670
+   },
+   "song_id": "ichirin",
+   "difficulty": "FTR",
+   "title": "〇、",
+   "how": "歌名是符号，靠曲绘确认"
+  },
+  {
+   "match": {
+    "difficulty": "PRS",
+    "constant": 9.6,
+    "notes": 1314
+   },
+   "song_id": "sacrosanct",
+   "difficulty": "PRS",
+   "title": "⊥⊬",
+   "how": "歌名是符号，靠曲绘确认"
+  }
+ ]
 }
