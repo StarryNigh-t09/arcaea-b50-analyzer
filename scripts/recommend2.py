@@ -181,7 +181,8 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         s_ = (s_[:49] + [v]) if len(s_) >= 50 else (s_ + [v])
         return total(s_)
 
-    NODE = 9_800_000
+    # 10,000,000 是 PM，不适合当常规目标；只有你已经打到 9.95M 以上才拿它兜底。
+    NODES = [9_800_000, 9_900_000, 9_950_000]
     base = [e['ptt'] for e in best]
     base_total = total(base)
     mean_ability = sum(ability.values()) / len(ability)
@@ -208,6 +209,55 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         return {d: (p['dim_consts'][d] - p['constant']) * (ability[d] - mean_ability) for d in DIMS}
 
     by_key = {(e['p']['song_id'], e['p']['difficulty']): e for e in best}
+
+    def make_row(p, node, em, md):
+        """给定目标分，算这一版能拿多少总分。拿不到正收益就返回 None。"""
+        c = p['constant']
+        tp = single_ptt(c, node, 'TC')
+        key = (p['song_id'], p['difficulty'])
+        row = {'p': p, 'node': node, 'target_ptt': tp, 'fit': round(em[md], 3), 'match': md,
+               'gaps': {d: round(p['dim_consts'][d] - ability[d], 2) for d in DIMS}}
+        if key in by_key:
+            e = by_key[key]
+            if e['score'] >= node or e['ptt'] >= tp:
+                return None
+            i = best.index(e)
+            row.update(kind='lift', now=e['score'], now_ptt=e['ptt'], est=tp,
+                       dtot=after_replace(base, i, tp) - base_total, conf='已打过')
+        elif key in played:
+            return None
+        else:
+            ep = est(p)
+            if ep is None:
+                return None
+            lo_e, hi_e = ep + q10, ep + q90
+            row.update(kind='new', now=None, now_ptt=None, est=ep, est_lo=lo_e, est_hi=hi_e,
+                       conf=('较稳' if lo_e >= tp else ('挑战' if hi_e < tp else '不确定')),
+                       dtot=after_add(base, tp) - base_total)
+        return row
+
+    def pick(p, em, md):
+        """从低到高试 9.80 / 9.90 / 9.95 / 10.00M，取「模型有把握」的最高一档。
+        9.80M 都不划算时退回 9.80M 那档（标挑战），一档都拿不到就放弃。"""
+        best_row = None
+        for node in NODES:
+            row = make_row(p, node, em, md)
+            if not row or row['dtot'] <= 0:
+                continue
+            if row.get('conf') == '挑战':
+                continue
+            # 没打过的新谱：模型没把握就别直接喊 9.9/9.95，先按 9.80 打
+            if row.get('kind') == 'new' and node > NODES[0] and row.get('conf') != '较稳':
+                continue
+            best_row = row
+        if best_row is None:
+            for node in (NODES[0], 10_000_000):
+                row = make_row(p, node, em, md)
+                if row and row['dtot'] > 0.0004:
+                    best_row = row
+                    break
+        return best_row
+
     pushes = []
     for p in prof:
         if not p.get('dims'):
@@ -217,30 +267,11 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         c = p['constant']
         if c < lo or c > hi:
             continue
-        key = (p['song_id'], p['difficulty'])
-        tp = single_ptt(c, NODE, 'TC')          # 9,800,000 对应的单曲 ptt
         em = emphasis(p)
         md = max(em, key=lambda d: em[d])
-        row = {'p': p, 'node': NODE, 'target_ptt': tp, 'fit': round(em[md], 3), 'match': md,
-               'gaps': {d: round(p['dim_consts'][d] - ability[d], 2) for d in DIMS}}
-        if key in by_key:
-            e = by_key[key]
-            if e['score'] >= NODE or e['ptt'] >= tp:
-                continue
-            i = best.index(e)
-            row.update(kind='lift', now=e['score'], now_ptt=e['ptt'], est=tp,
-                       dtot=after_replace(base, i, tp) - base_total, conf='已打过')
-        elif key in played:
-            continue
-        else:
-            ep = est(p)
-            if ep is None:
-                continue
-            lo_e, hi_e = ep + q10, ep + q90
-            row.update(kind='new', now=None, now_ptt=None, est=ep, est_lo=lo_e, est_hi=hi_e,
-                       conf=('较稳' if lo_e >= tp else ('挑战' if hi_e < tp else '不确定')),
-                       dtot=after_add(base, tp) - base_total)
-        pushes.append(row)
+        row = pick(p, em, md)
+        if row:
+            pushes.append(row)
     LAB = {'已打过': 0, '较稳': 0, '不确定': 1, '挑战': 2}
     pushes.sort(key=lambda x: (LAB.get(x.get('conf'), 3), -x['dtot']))
 
@@ -261,16 +292,21 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         if e is None or e > overall:
             continue
         dc = p['dim_consts']
-        emph = dc[tgt] - c
-        emph2 = dc[sec] - c
+        # 主练维度按「这张谱自己把难度压在哪儿」定，不是你全场最弱的那一维。
+        # 这样蛇谱就标协调/读谱，不会一律标成爆发。
+        focus = max(DIMS, key=lambda d: dc[d] - c)
+        emph = dc[focus] - c
         if emph < 0.04:
             continue
-        others = [dc[d] - c for d in DIMS if d != tgt]
+        if focus not in weak[:2]:                    # 只练你最弱的两维，别的先不管
+            continue
+        others = [dc[d] - c for d in DIMS if d != focus]
         if sum(others) / len(others) > 0.12:
             continue
-        value = 2.2 * emph + 0.8 * emph2 + 0.5 * (comfort - c)
+        sec2 = max((dc[d] - c) for d in DIMS if d != focus)
+        value = 2.2 * emph + 0.8 * sec2 + 0.5 * (comfort - c)
         prac.append({'p': p, 'est': e, 'hit': emph, 'value': value,
-                     'focus': tgt, 'margin': -sum(others) / len(others)})
+                     'focus': focus, 'margin': -sum(others) / len(others)})
     prac.sort(key=lambda x: -x['value'])
     practices = prac[:10]
     if len(practices) < 4:
@@ -284,10 +320,11 @@ def analyse(b50, owned_extra=None, ptt_override=None):
                 continue
             if e['ptt'] - p['constant'] > 1.45:
                 continue
-            emph = p['dim_consts'][tgt] - p['constant']
+            fcs = max(DIMS, key=lambda d: p['dim_consts'][d] - p['constant'])
+            emph = p['dim_consts'][fcs] - p['constant']
             if emph < 0.05:
                 continue
-            cons.append({'p': p, 'est': e['ptt'], 'hit': emph, 'value': emph, 'focus': tgt,
+            cons.append({'p': p, 'est': e['ptt'], 'hit': emph, 'value': emph, 'focus': fcs,
                          'margin': 0.0, 'replay': True})
         cons.sort(key=lambda x: -x['value'])
         practices += cons[:6]
@@ -371,7 +408,7 @@ def html(rep, b50, src_img):
             estc = f"{x['est']:.2f}"
             conf = '<span class="dim">已打过</span>'
         push_rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
-        <td>{now}</td><td>{estc}</td><td>{conf}</td><td class="up">+{x['dtot']:.4f}</td>
+        <td>{now}</td><td>{fmt(x['node'])}</td><td>{estc}</td><td>{conf}</td><td class="up">+{x['dtot']:.4f}</td>
         <td>{DIM_CN.get(x['match'], x['match'])}</td><td>{p.get('pack_name') or ''}</td></tr>'''
 
     prac_rows = ''
@@ -448,8 +485,8 @@ th{{color:var(--mut);font-weight:500}}
     <div class="sub" style="margin-top:6px">Best50 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f} · 按 B50 公式算 {rep['b50']:.4f}{('（海报 ' + format(rep['poster_ptt'], '.4f') + '）') if rep.get('poster_ptt') else ''}</div></div>
   <div class="card"><div class="sub">五维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
 </div>
-<h2>推分：按 9,800,000 逆运算出你能稳的定数，上下 0.5</h2>
-<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌；表里的「9.8M 单曲 PTT」= 定数 + 1.2。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>9.8M 单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
+<h2>推分：定数略高、强项维度压得住，按目标分打</h2>
+<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌。目标分从 9.80M 起，模型有把握就自动抬到 9.90 / 9.95 / 10.00M；「单曲 PTT」= 那一档目标分能拿到的单曲潜力值。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
 <h2>按配置推荐：叠键 / 散打 / 三连 / 交互</h2>
 {cfg_html or '<div class="card">没有合适的</div>'}
 <h2>练习：不越级，专攻你的弱项</h2>
@@ -457,7 +494,7 @@ th{{color:var(--mut);font-weight:500}}
 <h2>曲包：能练的谱最多的几个</h2>
 <div class="card"><table><tr><th>曲包</th><th>可选谱数</th><th>首选</th></tr>{pack_rows}</table></div>
 <div class="foot">维度定数 = 官方定数 ± 该谱在同等级带内相对该维度的强弱（截断 ±0.8）。<br>
-底力/爆发量的是「持续 6 秒以上的高密度段」，休息段不计入；读谱看天键占比与蛇键混搭；协调看多押密度。</div>
+底力 = 高密度段的平均密度 × 时长；爆发 = 2 秒窗峰值密度；稳定 = 高密度段总长 × 波动；读谱 = 变速次数 + 蛇键混搭；协调 = 蛇占比 + 蛇键混搭 + 多押密度。只统计持续 6 秒以上、间隔 3 秒内的连续高密度段，休息段不计。</div>
 </div></html>'''
 
 
