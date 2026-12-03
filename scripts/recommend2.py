@@ -1,0 +1,498 @@
+"""b50 → 练习/推分建议（基于维度定数 + 已购曲包）
+
+用法：
+  python scripts/recommend2.py --b50 data/b50.json --html data/report.html
+
+模型：
+  1. 每个维度用「该维度上打得好的成绩」估玩家能力：
+     ability[d] = Σ ptt_i · dims_i[d]² / Σ dims_i[d]²
+  2. 谱面需求用维度定数 dim_consts[d]（官方定数 ± 本等级带内相对强弱）。
+  3. 谱面「适配偏差」off = Σ w_d · (ability[d] − dim_const_d)，
+     w_d 由「该谱在这个维度上比同难度平均难多少」决定。
+     再用玩家自己 b50 的 (ptt−定数) 做一次线性校准，得到 E_ptt = 定数 + s·off + b。
+  4. 推分：b50 里离下一个分数节点最近、且收益进得了 Best30 的谱。
+  5. 练习：已购曲包里没打过的谱，E_ptt 在舒适线附近，且命中弱项维度。
+"""
+import argparse
+import json
+import re
+import os
+import statistics
+import sys
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(BASE, 'lib'))
+from ptt import single_ptt, score_for_ptt  # noqa: E402
+
+D = lambda *p: os.path.join(BASE, 'data', *p)
+DIM_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'burst': '爆发', 'stability': '稳定'}
+DIMS = list(DIM_CN)
+BREAKS = [9_500_000, 9_800_000, 9_900_000, 9_950_000, 10_000_000]
+STATUS_CN = {'PM': 'PM', 'FR': 'FR', 'EX+': 'EX+', 'EX': 'EX', 'AA': 'AA', 'TC': 'TC', 'TL': 'TL'}
+TAG_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'burst': '爆发',
+          'consistency': '稳定', 'tech': '技巧', 'trill': '交互', 'jack': '纵连', 'chord': '多押',
+          'arc': '蛇', 'cross': '反手/骗手', 'jump': '位移', 'speedchange': '变速',
+          'burst_run': '散点爆发', 'personal_diff': '个人差', 'underscore': '虚低',
+          'overscore': '虚高', 'farm': '推分向', 'anti_farm': '难推分'}
+
+
+def load():
+    prof = json.load(open(D('chart_profiles.json'), encoding='utf-8'))['charts']
+    by_id = {(p['song_id'], p['difficulty']): p for p in prof}
+    by_title = {}
+    for p in prof:
+        for n in [p['title']] + (p['aliases'] or []):
+            by_title.setdefault(n.lower(), []).append(p)
+    return prof, by_id, by_title
+
+
+def resolve(e, by_id, by_title):
+    if e.get('synthetic'):
+        return {'song_id': None, 'title': e.get('title') or '未知谱', 'difficulty': e.get('difficulty'),
+                'constant': e.get('constant'), 'level': None, 'notes': None, 'pack': None,
+                'pack_name': None, 'dims': None, 'dim_consts': None, 'dim_label': None,
+                'tags': [], 'aliases': [], 'synthetic': True}
+    k = (e.get('song_id'), e.get('difficulty'))
+    if k in by_id:
+        return by_id[k]
+    nm = (e.get('title') or e.get('song_id') or '').lower()
+    c = by_title.get(nm) or []
+    if e.get('difficulty'):
+        c = [x for x in c if x['difficulty'] == e['difficulty']] or c
+    return c[0] if c else None
+
+
+def linfit(xs, ys):
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    den = sum((x - mx) ** 2 for x in xs)
+    if den < 1e-9:
+        return 1.0, my
+    s = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den
+    return s, my - s * mx
+
+
+def analyse(b50, owned_extra=None, ptt_override=None):
+    prof, by_id, by_title = load()
+    entries = []
+    for e in (b50.get('best') or []) + (b50.get('recent') or []):
+        p = resolve(e, by_id, by_title)
+        if not p or not e.get('score'):
+            continue
+        ptt = single_ptt(p['constant'], int(e['score']), e.get('status') or 'TC')
+        entries.append({'p': p, 'score': int(e['score']), 'status': e.get('status') or 'TC', 'ptt': ptt,
+                        'in_best': e in (b50.get('best') or [])})
+    if not entries:
+        raise SystemExit('b50 里一条都没解析出来')
+    best = sorted([e for e in entries if e['in_best']], key=lambda x: -x['ptt'])[:50]
+    pts = [e['ptt'] for e in best]
+    top, rest = pts[:10], pts[10:]
+    denom = 2 * len(top) + len(rest)
+    b50_val = (2 * sum(top) + sum(rest)) / denom if denom else 0.0
+    poster_ptt = (b50.get('player') or {}).get('ptt')
+    # poster_ptt 会低估：RankHub 缺新曲数据，新曲成绩进不了 B50 但真实 PTT 算进去了
+    overall = ptt_override or poster_ptt or b50_val
+    synthetic = [e for e in best if e['p'].get('synthetic')]
+
+    # 1) 五维能力：看「打这些维度吃重的谱时，比定数多拿了多少」，再扣掉个人平均
+    resid = [e['ptt'] - e['p']['constant'] for e in best]
+    r_mean = sum(resid) / len(resid)
+    ability = {}
+    for d in DIMS:
+        num = den = 0.0
+        for e in best:
+            dm = e['p'].get('dims')
+            if not dm:
+                continue
+            w = dm[d] ** 4
+            num += (e['ptt'] - e['p']['constant']) * w
+            den += w
+        ability[d] = overall + 2.0 * ((num / den if den else r_mean) - r_mean)
+    weak = sorted(DIMS, key=lambda d: ability[d] - overall)
+
+    # 2) 多维拟合：用五维差距预测「单曲 ptt - 定数」
+    import numpy as _np
+    X, Y = [], []
+    for e in best:
+        dc = e['p'].get('dim_consts')
+        if not dc:
+            continue
+        X.append([1.0] + [ability[d] - dc[d] for d in DIMS])
+        Y.append(e['ptt'] - e['p']['constant'])
+    coef = None
+    if len(X) >= 6:
+        A = _np.array(X, float)
+        yv = _np.array(Y, float)
+        lam = 0.05
+        reg = lam * _np.eye(A.shape[1])
+        reg[0, 0] = 0.0
+        coef = _np.linalg.solve(A.T @ A + reg, A.T @ yv)
+
+    def est(p):
+        dc = p.get('dim_consts')
+        if not dc:
+            return None
+        if coef is not None:
+            x = [1.0] + [ability[d] - dc[d] for d in DIMS]
+            return p['constant'] + float(_np.dot(coef, x))
+        w = {d: max(0.0, dc[d] - p['constant'] + 0.2) for d in DIMS}
+        tot = sum(w.values()) or 1.0
+        off = sum(w[d] / tot * (ability[d] - dc[d]) for d in DIMS)
+        return p['constant'] + off
+
+    # 3) 已购曲包 = b50 里出现过的包
+    owned = {}
+    for e in entries:
+        owned.setdefault(e['p'].get('pack') or '?', []).append(e['p']['title'])
+    # 手动补充已购曲包（用户在页面上填的包名，或 data/owned_packs.json）
+    name2id = {}
+    for p in prof:
+        if p.get('pack'):
+            name2id[(p.get('pack_name') or '').strip().lower()] = p['pack']
+            name2id[p['pack'].strip().lower()] = p['pack']
+    manual = []
+    for raw in (owned_extra or []):
+        k = str(raw).strip().lower()
+        pid = name2id.get(k)
+        if pid and pid not in owned:
+            owned.setdefault(pid, [])
+            manual.append(pid)
+    played = {(e['p']['song_id'], e['p']['difficulty']) for e in entries}
+
+    comfort = int(overall * 10) / 10.0
+    overall_c = comfort
+
+    # 4) 推分：先把你的 PTT 逆运算成「打 9,800,000 时对应的定数」，再上下 0.5 找歌。
+    #    9,800,000 的单曲 ptt = 定数 + 1.2，所以 c* = PTT − 1.2。
+    #    给出的谱要么是没打过（模型估能 9.8M），要么是 b50 里已经打过但分数还低的。
+    def total(ptts):
+        s_ = sorted(ptts, reverse=True)
+        top, rest = s_[:10], s_[10:]
+        return (2 * sum(top) + sum(rest)) / (2 * len(top) + len(rest))
+
+    def after_replace(ptts, i, v):
+        return total(ptts[:i] + [v] + ptts[i + 1:])
+
+    def after_add(ptts, v):
+        """新成绩进 B50：只有比末位高才进得去，挤掉最后一名。"""
+        s_ = sorted(ptts, reverse=True)
+        if len(s_) >= 50 and v <= s_[49]:
+            return total(s_)
+        s_ = (s_[:49] + [v]) if len(s_) >= 50 else (s_ + [v])
+        return total(s_)
+
+    NODE = 9_800_000
+    base = [e['ptt'] for e in best]
+    base_total = total(base)
+    mean_ability = sum(ability.values()) / len(ability)
+    c_star = overall - 1.2
+    lo, hi = round(c_star - 0.5, 1), round(c_star + 0.5, 1)
+
+    # 预测区间：拿 b50 上「预测 − 实际」的残差分位数，比拍一个固定值靠谱
+    res = []
+    for e in best:
+        if not e['p'].get('dims'):
+            continue
+        ep = est(e['p'])
+        if ep is not None:
+            res.append(ep - e['ptt'])
+    if len(res) >= 8:
+        res.sort()
+        q10 = res[max(0, int(round(0.1 * (len(res) - 1))))]
+        q90 = res[min(len(res) - 1, int(round(0.9 * (len(res) - 1))))]
+    else:
+        q10, q90 = -0.25, 0.25
+
+    def emphasis(p):
+        """谱面把难度押在哪些维度上，再乘你各维度的相对强弱：>0 说明它吃的正好是你的强项"""
+        return {d: (p['dim_consts'][d] - p['constant']) * (ability[d] - mean_ability) for d in DIMS}
+
+    by_key = {(e['p']['song_id'], e['p']['difficulty']): e for e in best}
+    pushes = []
+    for p in prof:
+        if not p.get('dims'):
+            continue
+        if (p.get('pack') or '?') not in owned or p.get('pack') == 'single':
+            continue
+        c = p['constant']
+        if c < lo or c > hi:
+            continue
+        key = (p['song_id'], p['difficulty'])
+        tp = single_ptt(c, NODE, 'TC')          # 9,800,000 对应的单曲 ptt
+        em = emphasis(p)
+        md = max(em, key=lambda d: em[d])
+        row = {'p': p, 'node': NODE, 'target_ptt': tp, 'fit': round(em[md], 3), 'match': md,
+               'gaps': {d: round(p['dim_consts'][d] - ability[d], 2) for d in DIMS}}
+        if key in by_key:
+            e = by_key[key]
+            if e['score'] >= NODE or e['ptt'] >= tp:
+                continue
+            i = best.index(e)
+            row.update(kind='lift', now=e['score'], now_ptt=e['ptt'], est=tp,
+                       dtot=after_replace(base, i, tp) - base_total, conf='已打过')
+        elif key in played:
+            continue
+        else:
+            ep = est(p)
+            if ep is None:
+                continue
+            lo_e, hi_e = ep + q10, ep + q90
+            row.update(kind='new', now=None, now_ptt=None, est=ep, est_lo=lo_e, est_hi=hi_e,
+                       conf=('较稳' if lo_e >= tp else ('挑战' if hi_e < tp else '不确定')),
+                       dtot=after_add(base, tp) - base_total)
+        pushes.append(row)
+    LAB = {'已打过': 0, '较稳': 0, '不确定': 1, '挑战': 2}
+    pushes.sort(key=lambda x: (LAB.get(x.get('conf'), 3), -x['dtot']))
+
+    avg_const = sum(e['p']['constant'] for e in best) / len(best)
+
+    # 5a) 练习：弱项吃重、定数明显低于你的水准
+    tgt, sec = weak[0], weak[1]
+    prac = []
+    for p in prof:
+        if (p['song_id'], p['difficulty']) in played or not p.get('dims'):
+            continue
+        if (p.get('pack') or '?') not in owned or p.get('pack') == 'single':
+            continue
+        c = p['constant']
+        if c > comfort - 0.05 or c < comfort - 1.8:
+            continue
+        e = est(p)
+        if e is None or e > overall:
+            continue
+        dc = p['dim_consts']
+        emph = dc[tgt] - c
+        emph2 = dc[sec] - c
+        if emph < 0.04:
+            continue
+        others = [dc[d] - c for d in DIMS if d != tgt]
+        if sum(others) / len(others) > 0.12:
+            continue
+        value = 2.2 * emph + 0.8 * emph2 + 0.5 * (comfort - c)
+        prac.append({'p': p, 'est': e, 'hit': emph, 'value': value,
+                     'focus': tgt, 'margin': -sum(others) / len(others)})
+    prac.sort(key=lambda x: -x['value'])
+    practices = prac[:10]
+    if len(practices) < 4:
+        have = {(x['p']['song_id'], x['p']['difficulty']) for x in practices}
+        cons = []
+        for e in best:
+            p = e['p']
+            if p.get('synthetic') or not p.get('dims'):
+                continue
+            if (p['song_id'], p['difficulty']) in have:
+                continue
+            if e['ptt'] - p['constant'] > 1.45:
+                continue
+            emph = p['dim_consts'][tgt] - p['constant']
+            if emph < 0.05:
+                continue
+            cons.append({'p': p, 'est': e['ptt'], 'hit': emph, 'value': emph, 'focus': tgt,
+                         'margin': 0.0, 'replay': True})
+        cons.sort(key=lambda x: -x['value'])
+        practices += cons[:6]
+
+    # 5b) 按配置推荐：叠键 / 散打 / 三连 / 交互
+    CONF = [('c_jack', '叠键'), ('c_scatter', '散打'), ('c_triplet', '三连音'), ('c_trill', '交互')]
+    by_config = []
+    for key, label in CONF:
+        cand = []
+        for p in prof:
+            if (p['song_id'], p['difficulty']) in played or not p.get('config'):
+                continue
+            if (p.get('pack') or '?') not in owned or p.get('pack') == 'single':
+                continue
+            c = p['constant']
+            if c > comfort + 0.3 or c < comfort - 1.2:
+                continue
+            v = p['config'].get(key, 0)
+            if v < 0.75:
+                continue
+            cand.append({'p': p, 'score': v, 'est': est(p)})
+        cand.sort(key=lambda x: (-x['score'], -(x['est'] or 0)))
+        by_config.append({'key': key, 'label': label, 'items': cand[:3]})
+
+    # 6) 曲包建议：每个已购包里能练的谱数量与平均价值
+    pack_stat = {}
+    for c in prac + pushes:
+        pk = c['p'].get('pack') or '?'
+        st = pack_stat.setdefault(pk, {'n': 0, 'best': None, 'sum': 0.0})
+        st['n'] += 1
+        val = c.get('value', c.get('dtot', 0) * 100)
+        st['sum'] += val
+        if st['best'] is None or val > st['best'].get('value', st['best'].get('dtot', 0) * 100):
+            st['best'] = c
+    packs = [{'pack': k, 'pack_name': (v['best']['p'].get('pack_name') if v['best'] else k),
+              'n': v['n'], 'avg': v['sum'] / v['n'], 'best': v['best']}
+             for k, v in pack_stat.items()]
+    packs.sort(key=lambda x: -x['n'] * 0.5 - x['avg'])
+
+    return {'overall': overall, 'b50': b50_val, 'ability': ability, 'weak': weak,
+            'entries': entries, 'pushes': pushes, 'practices': practices,
+            'challenges': [], 'by_config': by_config,
+            'comfort': comfort, 'avg_const': avg_const, 'packs': packs, 'c_star': c_star,
+            'owned': {k: v for k, v in owned.items()}, 'manual_packs': manual}
+
+
+def fmt(n):
+    return f"{n:,}"
+
+
+def html(rep, b50, src_img):
+    A = rep['ability']
+    ov = rep['overall']
+
+    def bar(v, lo, hi):
+        w = max(2, min(100, (v - lo) / (hi - lo) * 100))
+        return f'<div class="bar"><i style="width:{w:.0f}%"></i></div>'
+
+    dims_html = ''
+    for d in sorted(DIMS, key=lambda x: -A[x]):
+        rel = A[d] - ov
+        cls = 'weak' if rel < -0.05 else ('strong' if rel > 0.05 else '')
+        dims_html += f'''<div class="dimrow {cls}">
+          <div class="dn">{DIM_CN[d]}</div>
+          <div class="dv">{A[d]:.2f}</div>
+          <div class="dd">{rel:+.2f}</div></div>'''
+
+    push_rows = ''
+    for x in rep['pushes'][:14]:
+        p = x['p']
+        if x.get('now'):
+            now = fmt(x['now'])
+        else:
+            now = '<span class="tag new">未打</span>'
+        if x.get('kind') == 'new':
+            estc = f"{x['est']:.2f} <span class=\"dim\">({x['est_lo']:.2f}~{x['est_hi']:.2f})</span>"
+            conf = x.get('conf', '')
+            cls = {'较稳': 'ok', '不确定': 'mid', '挑战': 'bad'}.get(conf, 'mid')
+            conf = f'<span class="{cls}">{conf}</span>'
+        else:
+            estc = f"{x['est']:.2f}"
+            conf = '<span class="dim">已打过</span>'
+        push_rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
+        <td>{now}</td><td>{estc}</td><td>{conf}</td><td class="up">+{x['dtot']:.4f}</td>
+        <td>{DIM_CN.get(x['match'], x['match'])}</td><td>{p.get('pack_name') or ''}</td></tr>'''
+
+    prac_rows = ''
+    for c in rep['practices'][:10]:
+        x = c['p']
+        dc = x['dim_consts']
+        tags = ' '.join(TAG_CN.get(t['tag'], t['tag']) for t in (x['tags'] or [])[:4])
+        fd = c['focus']
+        kind = '<span class="tag">巩固</span>' if c.get('replay') else '<span class="tag new">新谱</span>'
+        prac_rows += f'''<tr><td>{kind} {x['title']}</td><td>{x['difficulty']} {x['constant']}</td>
+        <td>主练 <b>{DIM_CN[fd]}</b> {dc[fd]}（你 {A[fd]:.2f}）</td>
+        <td>{tags or '—'}</td><td>{x.get('pack_name') or ''}</td></tr>'''
+
+    cfg_html = ''
+    for g in rep.get('by_config', []):
+        rows = ''
+        for it in g['items']:
+            p = it['p']
+            rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
+            <td class="up">{it['score']:.2f}</td><td>{p.get('pack_name') or ''}</td></tr>'''
+        cfg_html += (f'<div class="card" style="margin-bottom:12px"><div class="sub" '
+                     f'style="margin-bottom:6px">{g["label"]}</div><table><tr><th>曲目</th>'
+                     f'<th>难度</th><th>该配置强度</th><th>曲包</th></tr>'
+                     f'{rows or "<tr><td colspan=4>没有合适的</td></tr>"}</table></div>')
+
+    pack_rows = ''
+    for p in rep['packs'][:6]:
+        b = p['best']
+        pack_rows += f'''<tr><td>{p['pack_name'] or p['pack']}</td><td>{p['n']}</td>
+        <td>{b['p']['title'] if b else ''} {b['p']['difficulty'] if b else ''} {b['p']['constant'] if b else ''}</td></tr>'''
+
+    unresolved = b50.get('unresolved') or []
+    warn = ''
+    if unresolved:
+        parts = []
+        for u in unresolved:
+            nm = (u.get('title') or '').strip() or f"未知谱 #{u.get('idx'):02d}"
+            lv = f"{u.get('difficulty') or ''} {u.get('constant') or ''}".strip()
+            parts.append(f"{nm}{(' · ' + lv) if lv else ''}")
+        warn = ('<div class="warn">海报里有 %d 张本地曲库（v7.3.1）里没有，用 OCR 到的字样命名并跳过：'
+                '%s —— 没有维度数据，只计入 PTT，不参与推荐/练习。</div>'
+                % (len(unresolved), '、'.join(parts)))
+
+    return f'''<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>Arcaea b50 分析</title>
+<style>
+:root{{--bg:#0e0f14;--card:#171923;--line:#262a38;--fg:#e6e8f0;--mut:#8b90a3;--accent:#7c5cff;--up:#4ade80;--weak:#f87171}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei",sans-serif;padding:28px}}
+.wrap{{max-width:1080px;margin:0 auto}}
+h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:16px;margin:26px 0 10px;color:#cfd3e6}}
+.sub{{color:var(--mut);font-size:13px}}
+.grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}}
+.big{{font-size:34px;font-weight:600;letter-spacing:.5px}}
+.dimrow{{display:grid;grid-template-columns:64px 56px 60px 1fr;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}}
+.dimrow:last-child{{border:none}} .dn{{color:var(--mut)}} .dv{{font-weight:600}}
+.dd{{font-size:12px;color:var(--mut)}} .dimrow.weak .dv{{color:var(--weak)}} .dimrow.strong .dv{{color:var(--up)}}
+table{{width:100%;border-collapse:collapse}} th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}}
+th{{color:var(--mut);font-weight:500}}
+.tag{{font-size:11px;padding:1px 5px;border-radius:5px;background:#2b2f42;color:#9fa6c0}}
+.tag.new{{background:#233042;color:#7fb0ff}} td.up{{color:var(--up);font-weight:600}}
+.warn{{margin-top:14px;background:#2a1d1d;border:1px solid #5a2b2b;color:#ffb4b4;padding:10px 12px;border-radius:10px;font-size:13px}}
+.foot{{color:var(--mut);font-size:12px;margin-top:22px}}
+</style>
+<div class="wrap">
+<h1>Arcaea b50 分析</h1>
+<div class="sub">来源：{os.path.basename(src_img or 'b50')} · 参与计算 {len(rep['entries'])} 条 ·
+已确认曲包 {len(rep['owned'])} 个 · 舒适线 {rep['comfort']:.1f}<br>
+已购：{(', '.join(sorted({(e['p'].get('pack_name') or e['p'].get('pack')) for e in rep['entries'] if (e['p'].get('pack_name') or e['p'].get('pack'))})))}</div>
+{warn}
+<div class="grid">
+  <div class="card"><div class="sub">当前 PTT（Best50）</div><div class="big">{ov:.4f}</div>
+    <div class="sub" style="margin-top:6px">Best50 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f} · 按 B50 公式算 {rep['b50']:.4f}{('（海报 ' + format(rep['poster_ptt'], '.4f') + '）') if rep.get('poster_ptt') else ''}</div></div>
+  <div class="card"><div class="sub">五维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
+</div>
+<h2>推分：按 9,800,000 逆运算出你能稳的定数，上下 0.5</h2>
+<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌；表里的「9.8M 单曲 PTT」= 定数 + 1.2。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>9.8M 单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
+<h2>按配置推荐：叠键 / 散打 / 三连 / 交互</h2>
+{cfg_html or '<div class="card">没有合适的</div>'}
+<h2>练习：不越级，专攻你的弱项</h2>
+<div class="card"><table><tr><th>曲目</th><th>难度</th><th>最吃维度</th><th>社区标签</th><th>曲包</th></tr>{prac_rows or '<tr><td colspan=6>没有合适的练习对象</td></tr>'}</table></div>
+<h2>曲包：能练的谱最多的几个</h2>
+<div class="card"><table><tr><th>曲包</th><th>可选谱数</th><th>首选</th></tr>{pack_rows}</table></div>
+<div class="foot">维度定数 = 官方定数 ± 该谱在同等级带内相对该维度的强弱（截断 ±0.8）。<br>
+底力/爆发量的是「持续 6 秒以上的高密度段」，休息段不计入；读谱看天键占比与蛇键混搭；协调看多押密度。</div>
+</div></html>'''
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--b50', required=True)
+    ap.add_argument('--html', default=None)
+    ap.add_argument('--json', default=None)
+    ap.add_argument('--img', default=None)
+    ap.add_argument('--ptt', type=float, default=None,
+                    help='你真实的 PTT（海报偏低时用这个）')
+    args = ap.parse_args()
+    b50 = json.load(open(args.b50, encoding='utf-8'))
+    rep = analyse(b50, ptt_override=args.ptt)
+    js = {k: (v if k not in ('entries', 'pushes', 'practices', 'packs', 'owned') else None) for k, v in rep.items()}
+    js['pushes'] = [{'title': p['p']['title'], 'difficulty': p['p']['difficulty'],
+                     'constant': p['p']['constant'], 'est_ptt': round(p['est'], 3),
+                     'target': p['node'], 'gain_total': round(p['dtot'], 4),
+                     'match_dim': DIM_CN.get(p['match'], p['match'])}
+                    for p in rep['pushes']]
+    js['practices'] = [{'title': c['p']['title'], 'difficulty': c['p']['difficulty'],
+                        'constant': c['p']['constant'], 'est_ptt': round(c['est'], 3),
+                        'dim_consts': c['p']['dim_consts'], 'pack': c['p'].get('pack'),
+                        'pack_name': c['p'].get('pack_name'),
+                        'tags': [t['tag'] for t in (c['p']['tags'] or [])]}
+                       for c in rep['practices']]
+    js['packs'] = [{'pack': p['pack'], 'name': p['pack_name'], 'n': p['n']} for p in rep['packs']]
+    out = args.json or D('advice.json')
+    json.dump(js, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('weak:', ' '.join(f"{DIM_CN[d]}{rep['ability'][d]:.2f}" for d in rep['weak']))
+    print('push', len(rep['pushes']), 'practice', len(rep['practices']), 'packs', len(rep['packs']))
+    if args.html:
+        open(args.html, 'w', encoding='utf-8').write(html(rep, b50, args.img))
+        print('html', args.html)
+
+
+if __name__ == '__main__':
+    main()
