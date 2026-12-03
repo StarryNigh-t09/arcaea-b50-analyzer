@@ -13,7 +13,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from parse_aff import AFF, DIFF, parse, peak  # noqa: E402
+from parse_aff import AFF, DIFF, parse, peak, sky_notes  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(BASE, 'data')
@@ -111,7 +111,8 @@ def chart_dims(taps, holds, arcs, timings):
     mixed = mixed_win / max(1, len(act))
 
     # 位移：高密度段里，相邻两个地面键（<=160ms）换位的平均跨度 / 秒
-    seq = [(t_, l_) for t_, l_ in tap_l if in_segs(t_)]      # hold 存的是 (start, end)，不是 (t, lane)
+    lane_notes = tap_l + sky_notes(arcs)        # 地面键 + 天键（弧起点/arctap），都带 lane
+    seq = [(t_, l_) for t_, l_ in lane_notes if in_segs(t_)]
     jump = 0
     for (a_t, a_l), (b_t, b_l) in zip(seq, seq[1:]):
         if b_t - a_t <= 160:
@@ -119,14 +120,14 @@ def chart_dims(taps, holds, arcs, timings):
     jump_rate = jump / max(1.0, active_sec)
     # 纵连：同轨 150ms 内连打的键数占比
     by_lane = collections.defaultdict(list)
-    for t_, l_ in tap_l:
+    for t_, l_ in lane_notes:
         by_lane[l_].append(t_)
     jack = 0
     for arr in by_lane.values():
         for a_, b_ in zip(arr, arr[1:]):
             if b_ - a_ <= 150:
                 jack += 1
-    jack_frac = jack / max(1, len(tap_l))
+    jack_frac = jack / max(1, len(lane_notes))
     active_ratio = active_sec / max(0.001, (t1 - t0) / 1000.0)
 
     uni = 1.0
@@ -173,10 +174,12 @@ def main():
                 feats[(sid, diff)] = f
 
     bands = collections.defaultdict(list)
+    const_of = {}
     for c in charts:
         key = (c['song_id'], c['difficulty'])
         if key in feats:
             bands[str(c['level'])].append(key)
+            const_of[key] = c['constant']
 
     def lvkey(v):
         v = str(v)
@@ -192,22 +195,33 @@ def main():
         mad = dev[m // 2] if m % 2 else (dev[m // 2 - 1] + dev[m // 2]) / 2.0
         return med, max(1e-6, 1.4826 * mad)
 
-    # 每个等级用它自己的全部谱面做稳健归一化（中位数 + 1.4826×MAD）；
-    # 该等级样本 <8 或 MAD 退化时，借用相邻等级的标准（不合并样本）。
+    # 归一化：对官方定数做一次全局线性回归（raw ≈ a*const + b），取残差再按 MAD 标准化。
+    # 理由：raw 和定数相关 r≈0.9，按等级段内排名等于把「整体难度」和「维度倾向」混在一起，
+    # 段内只差 0.3 定数时基本全是噪声（实测和社区标签吻合度只有随机水平）。
     stats = {}
     pool = {}
     for k in keys:
         pool[k] = {d: [feats[m]['raw'][d] for m in bands[k]] for d in DIMS}
-    for idx, k in enumerate(keys):
-        src = k
-        if len(bands[k]) < 8:
-            cands = [keys[j] for j in (idx - 1, idx + 1) if 0 <= j < len(keys)]
-            src = max(cands, key=lambda x: len(bands[x])) if cands else k
-        for d in DIMS:
-            med, sc = robust(pool[src][d])
-            if len(bands[k]) < 8 and sc <= 1e-5:
-                med, sc = robust(pool[k][d])
-            stats[(k, d)] = (med, sc)
+
+    def fit(vals, xs):
+        n = len(vals)
+        mx = sum(xs) / n
+        my = sum(vals) / n
+        sxx = sum((x - mx) ** 2 for x in xs) or 1e-9
+        sxy = sum((x - mx) * (y - my) for x, y in zip(xs, vals))
+        a = sxy / sxx
+        return a, my - a * mx
+
+    allkeys = [m for k in keys for m in bands[k]]
+    for d in DIMS:
+        xs = [const_of[m] for m in allkeys]
+        ys = [feats[m]['raw'][d] for m in allkeys]
+        a, b = fit(ys, xs)
+        res = [y - (a * x + b) for x, y in zip(xs, ys)]
+        med = statistics.median(res)
+        mad = statistics.median([abs(r - med) for r in res]) or 1e-6
+        stats[d] = (a, b, 1.4826 * mad)
+    print('regression', {d: (round(stats[d][0], 4), round(stats[d][1], 3), round(stats[d][2], 4)) for d in DIMS})
 
     where = {m: k for k in keys for m in bands[k]}
     merged = {k: bands[k] for k in keys}
@@ -242,9 +256,12 @@ def main():
         grp = where[key]
         # 用「同等级全部谱面」里的排名做归一化：抗偏态、抗零膨胀，比 z 分数稳。
         # pct=0 → z=-2，pct=0.5 → z=0，pct=1 → z=+2，再截断 ±1.9。
-        pcts = {d: rank_pct(pool[grp][d], f['raw'][d]) for d in DIMS}
-        zs = {d: round((pcts[d] - 0.5) * 4.0, 2) for d in DIMS}
-        dc = {d: round(max(1.0, min(12.5, c['constant'] + K * max(-1.9, min(1.9, zs[d])))), 1) for d in DIMS}
+        zs = {}
+        for d in DIMS:
+            a, b, sc = stats[d]
+            r = f['raw'][d] - (a * c['constant'] + b)
+            zs[d] = round(max(-1.9, min(1.9, r / sc)), 2)
+        dc = {d: round(max(1.0, min(12.5, c['constant'] + K * zs[d])), 1) for d in DIMS}
         # 一个谱的难点可以复合：明显高于自身定数的维度都列出来（最多 3 个）
         names = (('stamina', '底力'), ('reading', '读谱'), ('coordination', '协调'),
                  ('burst', '爆发'), ('stability', '稳定'))
@@ -252,9 +269,6 @@ def main():
         if not up:
             up = [max([(zs[d], cn) for d, cn in names])]
         label = '·'.join(cn for _, cn in up[:3])
-        # 蛇密度是绝对特征：≥60% 的键是蛇，不管同段排名都标出来
-        if f['arc_share'] >= 0.60 and '蛇' not in label:
-            label = (label + '·蛇') if label else '蛇'
         fv = (cf.get(c['song_id']) or {}).get(c['difficulty']) or {}
         cfg = {x: rank_pct(cstat.get((grp, x), []), fv[x]) for x in CKD if x in fv}
         out.append({'song_id': c['song_id'], 'difficulty': c['difficulty'], 'title': c['title'],
