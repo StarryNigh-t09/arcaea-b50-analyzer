@@ -1,0 +1,105 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-12-02",
+  "note": "标签分三类：ability（能力维度，可直接喂给推分/练习推荐）、pattern（具体配置）、meta（定数评价与个人差）。polarity: difficulty=难点, ease=简单点。",
+  "abilities": {
+    "stamina": {
+      "name": "底力",
+      "desc": "持续高密度下的体力与保持能力。底力强的谱面通常物量大、密度均匀、长时间没有喘息。",
+      "practice_hint": "多打同定数、高物量、长曲，练到后半段不掉速"
+    },
+    "reading": {
+      "name": "读谱",
+      "desc": "视认与节奏理解，包括变速、卡顿、视觉干扰、乱打辨认。",
+      "practice_hint": "打低一档的变速/卡顿谱，先建立节奏感再提速"
+    },
+    "coordination": {
+      "name": "协调",
+      "desc": "双手分工与独立性，典型是一手长条一手单点、天地分离、双手不同节奏。",
+      "practice_hint": "练一手长条一手单点的谱，先慢速分手再合手"
+    },
+    "burst": {
+      "name": "爆发",
+      "desc": "短时间的极限手速与准确率，通常出现在局部高密度段或尾杀。",
+      "practice_hint": "短曲高密度、局部难点反复单练"
+    },
+    "consistency": {
+      "name": "稳定",
+      "desc": "长时间不失误、不掉判定，对应 PM/高分能力而非通关能力。",
+      "practice_hint": "打已经能过的谱求高分，控制失误而不是提速"
+    },
+    "tech": {
+      "name": "技巧",
+      "desc": "反手、骗手、特殊运指、读谱与协调之外的运指技巧。",
+      "practice_hint": "专门练反手/骗手段落，必要时改运指"
+    }
+  },
+  "patterns": {
+    "trill": {"name": "交互", "desc": "两手交替的连续音符（trill），常见 12/16/24 分。"},
+    "jack": {"name": "纵连", "desc": "同一轨道或同一手连续点击（jack），长纵连吃稳定。"},
+    "chord": {"name": "双押/多押", "desc": "同时按下多个键，双押海、三押、四押。"},
+    "arc": {"name": "蛇", "desc": "Arc 轨迹类配置：直角蛇、折线蛇、螺旋蛇、碎蛇、反手蛇。"},
+    "cross": {"name": "反手/骗手", "desc": "需要交叉手或容易被误导的运指配置。"},
+    "jump": {"name": "位移", "desc": "大跨度移动、左右大幅振り。"},
+    "speedchange": {"name": "变速", "desc": "BPM 变化、突然减速/加速、卡顿与停顿。"},
+    "burst_run": {"name": "散点", "desc": "无明显规律的散点连打。"}
+  },
+  "meta": {
+    "personal_diff": {"name": "个人差", "desc": "不同玩家体感差异大的谱面。"},
+    "underscore": {"name": "虚低", "desc": "体感难度高于标定定数（诈称）。"},
+    "overscore": {"name": "虚高", "desc": "体感难度低于标定定数（逆诈称/可嫖）。"},
+    "farm": {"name": "推分向", "desc": "定数高但实际好拿分，适合推 ptt。"},
+    "anti_farm": {"name": "反推分", "desc": "定数不低但极难出分，不适合推 ptt。"}
+  },
+  "rules": [
+    {"tag": "stamina", "polarity": "difficulty", "strength": 3,
+     "kw": ["底力鉴定仪", "底力谱", "极其考验底力", "底力要求高", "非常考验底力", "吃底力", "考验底力", "底力要求", "体力必须", "体力", "筋トレ", "物量特化", "物量谱"]},
+    {"tag": "stamina", "polarity": "difficulty", "strength": 2,
+     "kw": ["物量多", "物量大", "高物量", "物量"]},
+    {"tag": "burst", "polarity": "difficulty", "strength": 3,
+     "kw": ["考验爆发力", "考验爆发", "吃爆发", "小爆发", "爆发力", "局所難", "ラス殺し", "爆发"]},
+    {"tag": "consistency", "polarity": "difficulty", "strength": 3,
+     "kw": ["考验稳定", "极强稳定性", "稳定性", "考稳定", "稳定", "集中力が必要", "集中力"]},
+    {"tag": "reading", "polarity": "difficulty", "strength": 3,
+     "kw": ["难读谱", "读谱困难", "读谱不能", "看不懂", "读不懂", "认识しづらい", "認識難", "认识难", "节奏杀", "节奏理解", "读谱"]},
+    {"tag": "reading", "polarity": "difficulty", "strength": 2,
+     "kw": ["诡异的节奏", "节奏"]},
+    {"tag": "coordination", "polarity": "difficulty", "strength": 3,
+     "kw": ["一手长条一手单点", "一手长条", "上下分業", "配合", "协调"]},
+    {"tag": "tech", "polarity": "difficulty", "strength": 3,
+     "kw": ["反手", "骗手", "正規運指", "逆手", "顺手"]},
+    {"tag": "trill", "polarity": "difficulty", "strength": 2,
+     "kw": ["交互", "トリル", "trill", "16分三连", "12分", "24分", "16分"]},
+    {"tag": "jack", "polarity": "difficulty", "strength": 2,
+     "kw": ["纵连", "縦連", "縱連", "jack"]},
+    {"tag": "chord", "polarity": "difficulty", "strength": 2,
+     "kw": ["双押海", "双押", "三押", "四押", "3点押し", "4点押し", "同時押し", "多押", "同时押"]},
+    {"tag": "arc", "polarity": "difficulty", "strength": 2,
+     "kw": ["反手蛇", "直角蛇", "折线蛇", "折返蛇", "螺旋蛇", "碎蛇", "旋转反手", "蛇", "アーク", "回転アーク", "回転"]},
+    {"tag": "cross", "polarity": "difficulty", "strength": 2,
+     "kw": ["交叉", "交差", "换手", "大幅"]},
+    {"tag": "jump", "polarity": "difficulty", "strength": 2,
+     "kw": ["大位移", "位移", "振り", "大幅移动", "左右振り"]},
+    {"tag": "speedchange", "polarity": "difficulty", "strength": 2,
+     "kw": ["变速", "强制慢速", "慢速", "卡顿", "停止", "bpm变化", "bpm变", "突降"]},
+    {"tag": "burst_run", "polarity": "difficulty", "strength": 1,
+     "kw": ["散点", "乱打", "乱打地帯"]},
+    {"tag": "personal_diff", "polarity": "difficulty", "strength": 3,
+     "kw": ["个人差", "个人差极大", "個人差", "人によって"]},
+    {"tag": "underscore", "polarity": "difficulty", "strength": 3,
+     "kw": ["虚低", "诈称", "詐称", "屎谱", "粪谱", "毒瘤", "天花板", "最凶"]},
+    {"tag": "overscore", "polarity": "ease", "strength": 3,
+     "kw": ["逆诈称", "逆詐称", "稼ぎ", "可嫖", "能嫖", "好拿分", "容易", "簡単", "易化"]},
+    {"tag": "farm", "polarity": "ease", "strength": 3,
+     "kw": ["推分", "稼ぎ譜面", "稼ぎにおすすめ", "スコアが伸びる", "好拿分", "得分", "高スコアが期待"]},
+    {"tag": "anti_farm", "polarity": "difficulty", "strength": 3,
+     "kw": ["不适合推分", "稼ぎにならない", "総合力譜面", "综合力谱面", "物量少ない", "総ノーツが少ない"]},
+    {"tag": "chord", "polarity": "ease", "strength": 2,
+     "kw": ["全押し", "全押", "全推"]}
+  ],
+  "ease_rules": [
+    {"tag": "overscore", "polarity": "ease", "strength": 2, "kw": ["简单", "易", "不难", "余裕", "容易い", "10止まり"]},
+    {"tag": "chord", "polarity": "ease", "strength": 2, "kw": ["全押しでQED", "全押し", "全押"]},
+    {"tag": "trill", "polarity": "ease", "strength": 1, "kw": ["重复配置", "繰り返し"]}
+  ]
+}
