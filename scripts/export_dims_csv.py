@@ -7,7 +7,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = lambda p: os.path.join(BASE, 'data', p)
 
 DIMS = [('stamina', '底力'), ('reading', '读谱'), ('coordination', '协调'),
-        ('burst', '爆发'), ('stability', '稳定')]
+        ('burst', '爆发')]
 CONF = [('c_jack', '叠键'), ('c_scatter', '散打'), ('c_triplet', '三连音'), ('c_trill', '交互')]
 
 
