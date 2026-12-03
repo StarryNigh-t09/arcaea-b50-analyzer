@@ -1,0 +1,165 @@
+"""Arcaea b50 分析器 · 本地网页版
+
+  python app.py          # 打开 http://127.0.0.1:8765 ，拖一张 b50 图进去
+
+只在本机跑，不联网、不上传任何东西。OCR 用 vendor 里的 RapidOCR。
+"""
+import html as htmlmod
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(BASE, 'vendor'))
+sys.path.insert(0, os.path.join(BASE, 'scripts'))
+sys.path.insert(0, os.path.join(BASE, 'lib'))
+
+from parse_b50_poster import parse_image  # noqa: E402
+import recommend2  # noqa: E402
+
+PORT = int(os.environ.get('PORT', 8765))
+INDEX = '''<!doctype html><html lang="zh"><meta charset="utf-8"><title>Arcaea b50 分析器</title>
+<style>
+body{margin:0;background:#0e0f14;color:#e6e8f0;font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{width:620px;background:#171923;border:1px solid #262a38;border-radius:16px;padding:28px}
+h1{font-size:20px;margin:0 0 6px}.sub{color:#8b90a3;font-size:13px;margin-bottom:18px}
+.drop{border:2px dashed #333a4f;border-radius:12px;padding:34px;text-align:center;color:#8b90a3;transition:.15s}
+.drop.hot{border-color:#7c5cff;color:#e6e8f0}
+input[type=file]{display:none}
+button{margin-top:16px;width:100%;padding:11px;border:0;border-radius:10px;background:#7c5cff;color:#fff;font-size:15px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#log{margin-top:12px;color:#8b90a3;font-size:13px;white-space:pre-wrap}
+</style>
+<div class="box">
+  <h1>Arcaea b50 分析器</h1>
+  <div class="sub">拖一张 RankHub / 游戏内 b50 截图进来，输出「练什么、推什么」</div>
+  <div class="drop" id="drop">点这里选图，或把图片拖进来</div>
+  <input type="file" id="f" accept="image/*">
+  <input id="packs" placeholder="已购曲包（可选，逗号分隔，如 Luminous Sky, Black Fate）" style="width:100%;margin-top:12px;padding:10px;border-radius:10px;border:1px solid #333a4f;background:#11131b;color:#e6e8f0;font-size:13px;box-sizing:border-box">
+  <input id="ptt" placeholder="你的真实 PTT（可选；RankHub 缺新曲，海报会偏低）" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #333a4f;background:#11131b;color:#e6e8f0;font-size:13px;box-sizing:border-box">
+  <button id="go" disabled>开始分析</button>
+  <div id="log"></div>
+</div>
+<script>
+const drop=document.getElementById('drop'),f=document.getElementById('f'),go=document.getElementById('go'),log=document.getElementById('log');
+let file=null;
+drop.onclick=()=>f.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('hot')};
+drop.ondragleave=()=>drop.classList.remove('hot');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('hot');if(e.dataTransfer.files[0])set(e.dataTransfer.files[0])};
+f.onchange=()=>f.files[0]&&set(f.files[0]);
+function set(x){file=x;drop.textContent=x.name;go.disabled=false}
+go.onclick=async()=>{
+  if(!file)return; go.disabled=true; log.textContent='解析中…（OCR 约 30 秒）';
+  const fd=new FormData(); fd.append('image',file);
+  const pk=document.getElementById('packs').value.trim(); if(pk)fd.append('packs',pk);
+  const pv=document.getElementById('ptt').value.trim(); if(pv)fd.append('ptt',pv);
+  try{const r=await fetch('/analyze',{method:'POST',body:fd});
+    if(!r.ok){log.textContent='失败：'+await r.text();go.disabled=false;return}
+    document.open();document.write(await r.text());document.close();
+  }catch(e){log.textContent='失败：'+e;go.disabled=false}
+};
+</script></html>'''
+
+
+def field_value(body, ctype, name):
+    m = re.search(r'boundary=([^;]+)', ctype or '')
+    if not m:
+        return ''
+    sep = b'--' + m.group(1).strip('"').encode()
+    for part in body.split(sep):
+        head, _, val = part.partition(b'\r\n\r\n')
+        if b'name="%s"' % name.encode() in head:
+            return val.rstrip(b'\r\n-').decode('utf-8', 'ignore').strip()
+    return ''
+
+
+def parse_multipart(body, ctype):
+    """极简 multipart/form-data 解析，只取第一个文件。"""
+    boundary = ctype.split('boundary=')[-1].strip().strip('"').encode()
+    parts = body.split(b'--' + boundary)
+    for part in parts:
+        if b'filename=' not in part:
+            continue
+        head, _, data = part.partition(b'\r\n\r\n')
+        fname = head.split(b'filename="')[1].split(b'"')[0].decode('utf-8', 'replace')
+        return fname, data.rstrip(b'\r\n')
+    return None, None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, text, ctype='text/html; charset=utf-8'):
+        raw = text.encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path in ('/', '/index.html'):
+            self._send(200, INDEX)
+        else:
+            self._send(404, 'not found')
+
+    def do_POST(self):
+        if self.path != '/analyze':
+            self._send(404, 'not found')
+            return
+        length = int(self.headers.get('Content-Length') or 0)
+        body = self.rfile.read(length)
+        fname, data = parse_multipart(body, self.headers.get('Content-Type', ''))
+        if not data:
+            self._send(400, '没有收到图片')
+            return
+        ext = os.path.splitext(fname or '')[1] or '.png'
+        tmp = os.path.join(tempfile.gettempdir(), f'arcaea_b50_{int(time.time())}{ext}')
+        with open(tmp, 'wb') as fh:
+            fh.write(data)
+        t0 = time.time()
+        try:
+            b50 = parse_image(tmp)
+            extra = [x.strip() for x in re.split(r'[,，、\n]', field_value(body, self.headers.get('Content-Type',''), 'packs')) if x.strip()]
+            if not extra:
+                cfgp = os.path.join(BASE, 'data', 'owned_packs.json')
+                if os.path.exists(cfgp):
+                    try:
+                        extra = json.load(open(cfgp, encoding='utf-8'))
+                    except Exception:
+                        extra = []
+            pv = field_value(body, self.headers.get('Content-Type',''), 'ptt').strip()
+            try:
+                ptt_in = float(pv) if pv else None
+            except ValueError:
+                ptt_in = None
+            if ptt_in and not (5.0 <= ptt_in <= 14.0):
+                ptt_in = None
+            rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
+            page = recommend2.html(rep, b50, fname)
+            json.dump(b50, open(os.path.join(BASE, 'data', 'b50.json'), 'w', encoding='utf-8'),
+                      ensure_ascii=False, indent=1)
+            open(os.path.join(BASE, 'data', 'report.html'), 'w', encoding='utf-8').write(page)
+            self._send(200, page.replace('<div class="wrap">',
+                                         f'<div class="wrap"><p class="sub">用时 {time.time()-t0:.1f}s · '
+                                         f'<a href="/" style="color:#7c5cff">再传一张</a></p>', 1))
+        except Exception:
+            self._send(500, '<pre>' + htmlmod.escape(traceback.format_exc()) + '</pre>')
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+if __name__ == '__main__':
+    print(f'Arcaea b50 分析器已启动： http://127.0.0.1:{PORT}')
+    ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
