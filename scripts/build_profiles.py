@@ -3,7 +3,7 @@ import json, os
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = lambda *p: os.path.join(BASE, 'data', *p)
-DIMS = ('stamina', 'burst', 'reading', 'coordination', 'stability')
+DIMS = ('stamina', 'burst', 'reading', 'coordination')
 
 
 def main():
