@@ -1,0 +1,6 @@
+# 核心依赖：只要标准库就能跑 run.py（读 JSON、写 HTML）
+pillow>=10.0        # 生成 demo 海报 / 裁剪图片
+opencv-python-headless>=4.8   # 海报预处理、二维码外的一切图像操作
+numpy>=1.24
+# 可选：真海报的 OCR 识别（不装就只能解析已经 OCR 好的 JSON）
+rapidocr-onnxruntime>=1.3
