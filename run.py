@@ -51,7 +51,7 @@ def main():
         from parse_b50_poster import parse_const_table  # noqa: F401
     except Exception:
         pass
-    print(f"PTT {b50['player']['ptt']} · 解析出的 Best30 均值 "
+    print(f"PTT {b50['player']['ptt']} · 解析出的 Best50 均值 "
           f"{sum(recommend2.single_ptt(e['p']['constant'], e['score'], e['status']) for e in rep['entries'])/len(rep['entries']):.3f}")
     print('弱项：' + ' '.join(f"{recommend2.DIM_CN[d]} {rep['ability'][d]:.2f}" for d in rep['weak'][:3]))
     print(f'推分 {len(rep["pushes"])} 条，练习 {len(rep["practices"])} 条，曲包 {len(rep["packs"])} 个')
