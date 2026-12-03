@@ -122,9 +122,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, '没有收到图片')
             return
         ext = os.path.splitext(fname or '')[1] or '.png'
-        tmp = os.path.join(tempfile.gettempdir(), f'arcaea_b50_{int(time.time())}{ext}')
-        with open(tmp, 'wb') as fh:
+        updir = os.path.join(BASE, 'data', 'uploads')
+        os.makedirs(updir, exist_ok=True)
+        kept = os.path.join(updir, f'{time.strftime("%Y%m%d-%H%M%S")}{ext}')
+        with open(kept, 'wb') as fh:
             fh.write(data)
+        tmp = kept
         t0 = time.time()
         try:
             b50 = parse_image(tmp)
@@ -150,14 +153,13 @@ class Handler(BaseHTTPRequestHandler):
             open(os.path.join(BASE, 'data', 'report.html'), 'w', encoding='utf-8').write(page)
             self._send(200, page.replace('<div class="wrap">',
                                          f'<div class="wrap"><p class="sub">用时 {time.time()-t0:.1f}s · '
+                                         f'识别 {len(b50["audit"])} 张 / 未识别 {len(b50["unresolved"])} 张 · '
+                                         f'原图 {os.path.basename(kept)} · '
                                          f'<a href="/" style="color:#7c5cff">再传一张</a></p>', 1))
         except Exception:
             self._send(500, '<pre>' + htmlmod.escape(traceback.format_exc()) + '</pre>')
         finally:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+            pass
 
 
 if __name__ == '__main__':
