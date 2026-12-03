@@ -1,0 +1,409 @@
+{
+ "player": {
+  "name": "DEMO",
+  "ptt": 11.2
+ },
+ "best": [
+  {
+   "song_id": "testify",
+   "difficulty": "BYD",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Testify",
+   "constant": 12.0
+  },
+  {
+   "song_id": "designant",
+   "difficulty": "BYD",
+   "score": 9520150,
+   "status": "AA",
+   "title": "Designant.",
+   "constant": 11.9
+  },
+  {
+   "song_id": "tempestissimo",
+   "difficulty": "BYD",
+   "score": 9565760,
+   "status": "AA",
+   "title": "Tempestissimo",
+   "constant": 11.7
+  },
+  {
+   "song_id": "arcanaeden",
+   "difficulty": "BYD",
+   "score": 9581380,
+   "status": "AA",
+   "title": "Arcana Eden",
+   "constant": 11.6
+  },
+  {
+   "song_id": "parallax",
+   "difficulty": "ETR",
+   "score": 9656990,
+   "status": "AA",
+   "title": "Parallax",
+   "constant": 11.3
+  },
+  {
+   "song_id": "grievouslady",
+   "difficulty": "FTR",
+   "score": 9702600,
+   "status": "AA",
+   "title": "Grievous Lady",
+   "constant": 11.1
+  },
+  {
+   "song_id": "diein",
+   "difficulty": "ETR",
+   "score": 9688210,
+   "status": "AA",
+   "title": "DIE IN",
+   "constant": 11.1
+  },
+  {
+   "song_id": "wereallgonnadie",
+   "difficulty": "ETR",
+   "score": 9733830,
+   "status": "AA",
+   "title": "We're All Gonna Die",
+   "constant": 10.9
+  },
+  {
+   "song_id": "deinosphainein",
+   "difficulty": "FTR",
+   "score": 9719440,
+   "status": "AA",
+   "title": "DEINOS PHAINEIN",
+   "constant": 10.9
+  },
+  {
+   "song_id": "andrevivemelody",
+   "difficulty": "FTR",
+   "score": 9705050,
+   "status": "AA",
+   "title": "And Revive The Melody",
+   "constant": 10.9
+  },
+  {
+   "song_id": "welcomequeen",
+   "difficulty": "ETR",
+   "score": 9690660,
+   "status": "AA",
+   "title": "Welcome, Queen of Fiction.",
+   "constant": 10.9
+  },
+  {
+   "song_id": "temptation",
+   "difficulty": "FTR",
+   "score": 9676280,
+   "status": "AA",
+   "title": "TEmPTaTiON",
+   "constant": 10.9
+  },
+  {
+   "song_id": "acidgod",
+   "difficulty": "ETR",
+   "score": 9661890,
+   "status": "AA",
+   "title": "Acid God",
+   "constant": 10.9
+  },
+  {
+   "song_id": "somniomancer",
+   "difficulty": "ETR",
+   "score": 9647500,
+   "status": "AA",
+   "title": "Somniomancer [null set]",
+   "constant": 10.9
+  },
+  {
+   "song_id": "virtus",
+   "difficulty": "ETR",
+   "score": 9633110,
+   "status": "AA",
+   "title": "ViRTUS",
+   "constant": 10.9
+  },
+  {
+   "song_id": "spidersthread",
+   "difficulty": "FTR",
+   "score": 9648720,
+   "status": "AA",
+   "title": "Spider's Thread",
+   "constant": 10.8
+  },
+  {
+   "song_id": "dantalion",
+   "difficulty": "FTR",
+   "score": 9634340,
+   "status": "AA",
+   "title": "Dantalion",
+   "constant": 10.8
+  },
+  {
+   "song_id": "genocider",
+   "difficulty": "FTR",
+   "score": 9619950,
+   "status": "AA",
+   "title": "GENOCIDER",
+   "constant": 10.8
+  },
+  {
+   "song_id": "nightmare",
+   "difficulty": "ETR",
+   "score": 9605560,
+   "status": "AA",
+   "title": "Nightmare",
+   "constant": 10.8
+  },
+  {
+   "song_id": "divinelight",
+   "difficulty": "FTR",
+   "score": 9591170,
+   "status": "AA",
+   "title": "Divine Light of Myriad",
+   "constant": 10.8
+  },
+  {
+   "song_id": "lilly",
+   "difficulty": "ETR",
+   "score": 9576780,
+   "status": "AA",
+   "title": "Lilly",
+   "constant": 10.8
+  },
+  {
+   "song_id": "stasis",
+   "difficulty": "FTR",
+   "score": 9562400,
+   "status": "AA",
+   "title": "Stasis",
+   "constant": 10.8
+  },
+  {
+   "song_id": "buchigireberserker",
+   "difficulty": "FTR",
+   "score": 9548010,
+   "status": "AA",
+   "title": "BUCHiGiRE Berserker",
+   "constant": 10.8
+  },
+  {
+   "song_id": "andorxor",
+   "difficulty": "ETR",
+   "score": 9533620,
+   "status": "AA",
+   "title": "ANDORXOR",
+   "constant": 10.8
+  },
+  {
+   "song_id": "rekkaresonance",
+   "difficulty": "FTR",
+   "score": 9549230,
+   "status": "AA",
+   "title": "REKKA RESONANCE",
+   "constant": 10.7
+  },
+  {
+   "song_id": "dontfightmusic",
+   "difficulty": "ETR",
+   "score": 9534850,
+   "status": "AA",
+   "title": "Don't Fight The Music",
+   "constant": 10.7
+  },
+  {
+   "song_id": "invertedworld",
+   "difficulty": "ETR",
+   "score": 9520460,
+   "status": "AA",
+   "title": "Inverted World",
+   "constant": 10.7
+  },
+  {
+   "song_id": "kyorenromance",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "KYOREN ROMANCE",
+   "constant": 10.7
+  },
+  {
+   "song_id": "cyaegha",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Cyaegha",
+   "constant": 10.7
+  },
+  {
+   "song_id": "backtobasics",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Back to Basics",
+   "constant": 10.6
+  },
+  {
+   "song_id": "livefastdieyoung",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Live Fast Die Young",
+   "constant": 10.6
+  },
+  {
+   "song_id": "mvurbd",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "MVURBD",
+   "constant": 10.6
+  },
+  {
+   "song_id": "purpleverse",
+   "difficulty": "BYD",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Purple Verse",
+   "constant": 10.6
+  },
+  {
+   "song_id": "subsphere",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Subsphere in Eclosion",
+   "constant": 10.6
+  },
+  {
+   "song_id": "astralquant",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Astral Quantization",
+   "constant": 10.6
+  },
+  {
+   "song_id": "attraqtia",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "AttraqtiA",
+   "constant": 10.6
+  },
+  {
+   "song_id": "overwhelm",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Overwhelm",
+   "constant": 10.6
+  },
+  {
+   "song_id": "xtreme",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "XTREME",
+   "constant": 10.5
+  },
+  {
+   "song_id": "alephzero",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Aleph-0",
+   "constant": 10.5
+  },
+  {
+   "song_id": "bethere",
+   "difficulty": "BYD",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Be There",
+   "constant": 10.5
+  },
+  {
+   "song_id": "straightintolights",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Straight into the lights",
+   "constant": 10.5
+  },
+  {
+   "song_id": "spiritdauntless",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Spirit of the Dauntless",
+   "constant": 10.5
+  },
+  {
+   "song_id": "aishite",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Love me, Love me, Love me",
+   "constant": 10.5
+  },
+  {
+   "song_id": "tasogare",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Twilight Concerto",
+   "constant": 10.5
+  },
+  {
+   "song_id": "megalovania",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "MEGALOVANIA",
+   "constant": 10.5
+  },
+  {
+   "song_id": "xxium",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Xxium and Purple haze",
+   "constant": 10.5
+  },
+  {
+   "song_id": "temptationgc",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "10pt8ion",
+   "constant": 10.5
+  },
+  {
+   "song_id": "garakuta",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Garakuta Doll Play",
+   "constant": 10.4
+  },
+  {
+   "song_id": "climax",
+   "difficulty": "FTR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Climax",
+   "constant": 10.4
+  },
+  {
+   "song_id": "eternitybreak",
+   "difficulty": "ETR",
+   "score": 9515000,
+   "status": "AA",
+   "title": "Eternity Break",
+   "constant": 10.4
+  }
+ ],
+ "recent": []
+}
