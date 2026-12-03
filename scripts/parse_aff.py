@@ -77,7 +77,27 @@ def _bpm_at(timings, t):
     return b or 120.0
 
 
-def finger(taps, holds, timings, per_t):
+def lane_of(x):
+    return max(0, min(3, int(float(x) * 4)))
+
+
+def sky_notes(arcs):
+    """天键也带 lane：每条弧线（按 (t0,t1) 去重）起点算 1 键，每个 arctap 按时间在该弧上插值取轨道。"""
+    out, seen = [], set()
+    for a in arcs:
+        key = (a['t0'], a['t1'])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((a['t0'], lane_of(a['x0'])))
+        span = max(1, a['t1'] - a['t0'])
+        for t in a['at']:
+            k = min(1.0, max(0.0, (t - a['t0']) / span))
+            out.append((t, lane_of(a['x0'] + (a['x1'] - a['x0']) * k)))
+    return out
+
+
+def finger(lane_notes, timings, per_t):
     """配置指纹（0~1 的相对强度，不是绝对谱面强度）。全部用「当时 BPM」把秒换成拍。
 
     叠键 jack    = 同一轨道连续短间隔（≤0.34 拍）的键，成串 ≥4 个才算
@@ -86,7 +106,7 @@ def finger(taps, holds, timings, per_t):
     三连 triplet = 十二分（≈0.333 拍）连续段
     散打 scatter = 非多押单点的平均跨轨位移
     """
-    notes = sorted([(t, l) for t, l in taps] + [(t, l) for t, l in holds])
+    notes = sorted(lane_notes)
     n = len(notes)
     zero = {'c_jack': 0.0, 'c_multi': 0.0, 'c_trill': 0.0, 'c_triplet': 0.0, 'c_scatter': 0.0}
     if n < 8:
@@ -208,6 +228,32 @@ def features(taps, holds, arcs, timings):
         if n >= 2:
             chord[n] += 1
 
+    lane_notes = [(t, l) for t, l in taps] + sky_notes(arcs)
+    jump = 0
+    pairs = 0
+    sq = sorted(lane_notes)
+    for a1, b1 in zip(sq, sq[1:]):
+        if b1[0] - a1[0] <= 160:
+            jump += abs(b1[1] - a1[1])
+            pairs += 1
+    jump_rate = round(jump / max(1.0, dur), 2)
+    by_lane = collections.defaultdict(list)
+    for t, l in sq:
+        by_lane[l].append(t)
+    jack = 0
+    for ts in by_lane.values():
+        run = 1
+        for i in range(1, len(ts)):
+            if ts[i] - ts[i - 1] <= 150:
+                run += 1
+            else:
+                if run >= 3:
+                    jack += run
+                run = 1
+        if run >= 3:
+            jack += run
+    jack_frac = round(jack / max(1, len(sq)), 3)
+
     bpms = sorted({round(b, 2) for _, b in timings}) or [0.0]
     ts_sorted = sorted(timings)
     seg_nps = []
@@ -233,7 +279,9 @@ def features(taps, holds, arcs, timings):
         'chord_events': sum(chord.values()),
         'bpm_n': len(bpms), 'bpm_min': bpms[0], 'bpm_max': bpms[-1],
         'timing_n': len(timings),
-        **finger(taps, holds, timings, per_t),
+        **finger(lane_notes, timings, per_t),
+        'lane_n': len(lane_notes),
+        'jump_rate': jump_rate, 'jack_frac': jack_frac, 'pairs_160': pairs,
         'bpm_seg_nps_sd': round((sum((x - sum(seg_nps) / len(seg_nps)) ** 2 for x in seg_nps) / len(seg_nps)) ** 0.5, 2) if len(seg_nps) > 1 else 0.0,
     }
 
