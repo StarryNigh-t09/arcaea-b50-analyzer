@@ -1,7 +1,9 @@
 """RankHub b50 海报 → b50.json
 
-做法：整张图放大 2 倍跑一次 OCR（RapidOCR），把每个文字框按坐标落进 5 列 × 10 行的卡片格子，
-再按格子解析。不依赖「#NN」锚点，因此不会串行。
+版式无关：先找到每张卡左上角的「#NN」徽标，用这些锚点推出整套网格
+（多少列、多少行、卡片多宽多高），再把所有文字框按「离哪个锚点最近」分到卡上。
+所以换分辨率、换列数、裁过边都不影响解析。
+
 每张卡自检：用定数 + 分数算出的单曲 ptt 与海报印的 PTT 对比，差 >0.005 打 ⚠。
 
 用法：python scripts/parse_b50_poster.py data/evals/b50_poster.jpg -o data/b50.json
@@ -10,6 +12,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import sys
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,10 +24,9 @@ import cv2  # noqa: E402
 
 from ptt import single_ptt  # noqa: E402
 
-GX0, GY0, GCDX, GCDY = 50, 450, 347, 177
-CW, CH = 330, 168
 MANUAL_ALIAS = {'0、': 'ichirin', 'o、': 'ichirin'}
 DIFFS = ('PST', 'PRS', 'FTR', 'BYD', 'ETR')
+ANCHOR = re.compile(r'^#\s?(\d{1,2})$')
 
 
 def norm(s):
@@ -37,22 +39,120 @@ def digits(t):
     return int(d) if d else None
 
 
-def ocr_cells(img):
-    big = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    engine = RapidOCR()
-    res, _ = engine(big)
-    cells = {}
+def ocr_boxes(img):
+    """整图 OCR，返回 (框列表, 缩放倍数)。框坐标都换回原图尺度。"""
+    h, w = img.shape[:2]
+    s = 2.0
+    if max(h, w) * s > 4200:
+        s = 4200.0 / max(h, w)
+    s = max(1.0, min(2.0, s))
+    big = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
+    res, _ = RapidOCR()(big)
+    out = []
     for box, txt, conf in res or []:
         xs = [p[0] for p in box]
         ys = [p[1] for p in box]
-        cx, cy = sum(xs) / 4.0 / 2.0, sum(ys) / 4.0 / 2.0
-        col = int((cx - GX0) // GCDX)
-        row = int((cy - GY0) // GCDY)
-        if not (0 <= col < 5 and 0 <= row < 10):
+        t = (txt or '').strip()
+        if not t:
             continue
-        cells.setdefault(row * 5 + col + 1, []).append((round(cy, 1), round(cx, 1), txt, float(conf)))
+        out.append({'x': sum(xs) / 4.0 / s, 'y': sum(ys) / 4.0 / s,
+                    'w': (max(xs) - min(xs)) / s, 'h': (max(ys) - min(ys)) / s,
+                    't': t, 'c': float(conf)})
+    return out, s
+
+
+def cluster(vals, tol):
+    vals = sorted(vals)
+    if not vals:
+        return []
+    groups, cur = [], [vals[0]]
+    for v in vals[1:]:
+        if v - cur[-1] <= tol:
+            cur.append(v)
+        else:
+            groups.append(cur)
+            cur = [v]
+    groups.append(cur)
+    return [sum(g) / len(g) for g in groups]
+
+
+def geometry(boxes, w, h):
+    """从「#NN」锚点推网格。返回 (rects, first_row_y) 或 None。"""
+    anchors = []
+    for b in boxes:
+        m = ANCHOR.match(b['t'].replace(' ', ''))
+        if m:
+            anchors.append((int(m.group(1)), b['x'], b['y']))
+    if len(anchors) < 6:
+        return None
+    cols = cluster([a[1] for a in anchors], tol=max(10, w * 0.012))
+    rows = cluster([a[2] for a in anchors], tol=max(8, h * 0.008))
+    if len(cols) < 2 or len(rows) < 2:
+        return None
+    dx = [cols[i + 1] - cols[i] for i in range(len(cols) - 1)]
+    dy = [rows[i + 1] - rows[i] for i in range(len(rows) - 1)]
+    card_w = statistics.median(dx)
+    card_h = statistics.median(dy)
+
+    known = {}
+    for num, ax, ay in anchors:
+        c = min(range(len(cols)), key=lambda i: abs(cols[i] - ax))
+        r = min(range(len(rows)), key=lambda i: abs(rows[i] - ay))
+        known[(r, c)] = num
+    # 编号如果是「从左到右、从上到下 1..N」，就用它补上 OCR 漏掉的徽标
+    rowmajor = sum(1 for (r, c), n in known.items() if n == r * len(cols) + c + 1)
+    if rowmajor >= 0.8 * len(known):
+        for r in range(len(rows)):
+            for c in range(len(cols)):
+                known.setdefault((r, c), r * len(cols) + c + 1)
+
+    pads_x, pads_y = 0.06 * card_w, 0.10 * card_h
+    rects = []
+    for (r, c), num in known.items():
+        x = cols[c] - pads_x
+        y = rows[r] - pads_y
+        rects.append((num, x, y, x + card_w, y + card_h))
+    return rects, min(rows)
+
+
+def cells_from_anchors(boxes, rects):
+    """按矩形归属；越界一点的用矩形距离兜底。"""
+    cells = {}
+    for b in boxes:
+        hit = None
+        for num, x0, y0, x1, y1 in rects:
+            if x0 <= b['x'] < x1 and y0 <= b['y'] < y1:
+                hit = num
+                break
+        if hit is None:
+            best, bd = None, None
+            for num, x0, y0, x1, y1 in rects:
+                dx = max(x0 - b['x'], 0, b['x'] - x1)
+                dy = max(y0 - b['y'], 0, b['y'] - y1)
+                d = dx + dy
+                if bd is None or d < bd:
+                    best, bd = num, d
+            if best is None or bd > 0.35 * (rects[0][3] - rects[0][1]):
+                continue
+            hit = best
+        cells.setdefault(hit, []).append(b)
     for k in cells:
-        cells[k].sort()
+        cells[k].sort(key=lambda b: (round(b['y'], 1), round(b['x'], 1)))
+    return cells
+
+
+def cells_legacy(boxes, w, h):
+    """没有锚点时退回固定版式（按 1784×2349 的老模板等比缩放）。"""
+    gx0, gy0 = 50 * w / 1784.0, 450 * h / 2349.0
+    gdx, gdy = 347 * w / 1784.0, 177 * h / 2349.0
+    cells = {}
+    for b in boxes:
+        col = int((b['x'] - gx0) // gdx)
+        row = int((b['y'] - gy0) // gdy)
+        if 0 <= col < 5 and 0 <= row < 10:
+            cells.setdefault(row * 5 + col + 1, []).append(b)
+    for k in cells:
+        cells[k].sort(key=lambda b: (round(b['y'], 1), round(b['x'], 1)))
     return cells
 
 
@@ -86,17 +186,6 @@ def load_profiles():
     return [x for x in p if x.get('constant')]
 
 
-NOISE = re.compile(r'^(SCORE|FULL|RECALL|PTT|EX|AA|PM)$', re.I)
-
-
-def clean_line(t):
-    s = t.strip()
-    if re.fullmatch(r"[\d'’\s.]+", s):
-        return ''
-    s = re.sub(r'\b(SCORE|FULL|RECALL)\b', ' ', s, flags=re.I)
-    return s.strip(' -·.:')
-
-
 def best_title(profiles, lines, allowed=None):
     import difflib
     pool = allowed or profiles
@@ -126,7 +215,37 @@ def _manual():
         d = json.load(open(fp, encoding='utf-8'))
     except Exception:
         return {}
-    return {int(c['index']): c for c in d.get('cards', []) if c.get('index')}
+    by_idx, by_key = {}, {}
+    for c in d.get('cards', []):
+        if c.get('index'):
+            by_idx[int(c['index'])] = c
+        m = c.get('match')
+        if m:
+            by_key[(m.get('difficulty'), round(float(m.get('constant', 0)), 2), int(m.get('notes') or 0))] = c
+    return {'idx': by_idx, 'key': by_key}
+
+
+def _potential(boxes, first_row_y):
+    """表头里的 POTENTIAL 数字。先认标签再找最近的四位小数，认不到就取表头里最像的那个。"""
+    head = [b for b in boxes if b['y'] < max(80, first_row_y * 0.92)]
+    lab = [b for b in head if 'POTENTIAL' in b['t'].upper()]
+    cand = []
+    for b in head:
+        m = re.fullmatch(r'(\d{1,2})[.,](\d{1,5})', b['t'].replace(' ', ''))
+        if m:
+            cand.append((b, float(f'{m.group(1)}.{m.group(2)}')))
+    if lab:
+        L = lab[0]
+        near = [(abs(b['x'] - L['x']) / 600.0 + abs(b['y'] - L['y']) / 300.0, v, b)
+                for b, v in cand if b['y'] >= L['y'] - 10]
+        if near:
+            near.sort()
+            return near[0][1]
+    four = [(v, b) for b, v in cand if 5.0 <= v <= 14.0 and len(b['t']) <= 8]
+    if four:
+        four.sort(key=lambda x: -x[1]['h'])
+        return four[0][0]
+    return None
 
 
 def parse_image(path):
@@ -134,14 +253,23 @@ def parse_image(path):
     img = cv2.imread(path)
     if img is None:
         raise SystemExit(f'读不到图片：{path}')
-    cells, potential = ocr_cells(img), _potential(img)
+    h, w = img.shape[:2]
+    boxes, _ = ocr_boxes(img)
+    geo = geometry(boxes, w, h)
+    if geo:
+        rects, first_row = geo
+        cells = cells_from_anchors(boxes, rects)
+    else:
+        cells = cells_legacy(boxes, w, h)
+        first_row = 450 * h / 2349.0
+    potential = _potential(boxes, first_row)
     profiles = load_extra(load_profiles())
 
     global _MANUAL
     _MANUAL = _manual()
     rows, audit, unresolved = [], [], []
     for idx in sorted(cells):
-        texts = [t for _, _, t, c in cells[idx] if float(c) > 0.3]
+        texts = [b['t'] for b in cells[idx] if b['c'] > 0.3]
         diff = const = score = ptt_poster = None
         title_lines, cands = [], []
         for t in texts:
@@ -157,7 +285,7 @@ def parse_image(path):
                 continue
             if s.replace(' ', '').upper() in ('EX+', 'EX', 'AA', 'FULLRECALL'):
                 continue
-            if '/' in s or re.search(r'[PFL]\s*\d', s):
+            if re.search(r'\d+\s*\+\s*\d+', s) or re.search(r'[PFL]\s*\d', s):
                 continue
             v = digits(s)
             if v and 6 <= len(str(v)) <= 8:
@@ -172,8 +300,6 @@ def parse_image(path):
         joined = ' '.join(texts).upper().replace(' ', '')
         status = 'PM' if ('FULLRECALL' in joined or 'PM' in joined) else \
                  ('FR' if 'FULL' in joined else 'TC')
-        if 'FULLRECALL' in joined:
-            status = 'PM'
 
         pool = profiles
         if diff:
@@ -184,13 +310,25 @@ def parse_image(path):
         p, ratio = (best_title(profiles, title_lines, pool) if title_lines else (None, 0))
         if p is None and const is not None:
             p, ratio = best_title(profiles, title_lines)
-        if p is None and idx in _MANUAL:
-            m = _MANUAL[idx]
-            cand = [x for x in profiles if x['song_id'] == m['song_id'] and x['difficulty'] == m['difficulty']]
-            if cand:
-                p = cand[0]
+        if p is None:
+            m = _MANUAL['idx'].get(idx)
+            if m is None and const is not None and diff:
+                notes = None
+                for t in texts:
+                    mm = re.search(r'P\s*(\d{3,4})', t.replace(' ', ''))
+                    if mm:
+                        notes = int(mm.group(1))
+                        break
+                if notes:
+                    for key, cand in _MANUAL['key'].items():
+                        if key[0] == diff and abs(key[1] - const) < 0.001 and abs(key[2] - notes) <= 6:
+                            m = cand
+                            break
+            if m:
+                cand = [x for x in profiles if x['song_id'] == m['song_id'] and x['difficulty'] == m['difficulty']]
+                if cand:
+                    p = cand[0]
         if not p:
-            # 库里没有这张谱（多半比本地数据新）：用 OCR 到的字样命名，保留分数让它进统计
             nm = MANUAL_ALIAS.get(' '.join(title_lines).lower().strip(), ' '.join(title_lines).strip())
             if const and ptt_poster is not None:
                 v = (9_800_000 + (ptt_poster - const - 1.2) * 200_000) if ptt_poster > const + 1.2 else \
@@ -239,25 +377,6 @@ def parse_image(path):
             'unresolved': unresolved, 'audit': audit}
 
 
-def _potential(img):
-    potential = None
-    head = img[0:int(GY0) - 20, 0:900]
-    if not head.size:
-        return None
-    hr, _ = RapidOCR()(cv2.resize(head, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC))
-    hs = [(float(c), t.strip()) for _, t, c in (hr or []) if float(c) > 0.3]
-    for i, (c, t) in enumerate(hs):
-        if 'POTENTIAL' in t.upper():
-            for c2, t2 in hs[i + 1:i + 4]:
-                m = re.fullmatch(r'(\d{1,2})[.,](\d{1,5})', t2.replace(' ', ''))
-                if m:
-                    return float(f'{m.group(1)}.{m.group(2)}')
-    for c, t in hs:
-        if re.fullmatch(r'10[.,]\d{4}', t.replace(' ', '')):
-            return float(t.replace(',', '.'))
-    return None
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('image')
@@ -271,6 +390,7 @@ def main():
             bad.append(a)
     print(f"卡 {len(audit) + len(data['unresolved'])}  解析 {len(audit)}  "
           f"未解析 {len(data['unresolved'])}  自检通过 {len(audit)-len(bad)}/{len(audit)}")
+    print(f"海报 PTT {data['player']['ptt']}")
     for a in bad:
         print(f"  ⚠ #{a['idx']:02d} {a['title']} {a['difficulty']} {a['const']} "
               f"poster={a['poster_ptt']} calc={a['calc_ptt']}")
