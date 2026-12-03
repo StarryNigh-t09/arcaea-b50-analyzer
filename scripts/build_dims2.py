@@ -32,8 +32,10 @@ def pct(vals, q):
 
 
 def chart_dims(taps, holds, arcs, timings):
-    taps = [t for t, _ in taps]
-    holds = [t for t, _ in holds]
+    tap_l = sorted(taps)                      # (t, lane)，算位移和纵连要用
+    hold_l = sorted(holds)
+    taps = [t for t, _ in tap_l]
+    holds = [t for t, _ in hold_l]
     arctaps = [t for a in arcs for t in a['at']]
     groups = {}
     for a in arcs:
@@ -108,22 +110,45 @@ def chart_dims(taps, holds, arcs, timings):
             mixed_win += 1
     mixed = mixed_win / max(1, len(act))
 
+    # 位移：高密度段里，相邻两个地面键（<=160ms）换位的平均跨度 / 秒
+    seq = [(t_, l_) for t_, l_ in tap_l if in_segs(t_)]      # hold 存的是 (start, end)，不是 (t, lane)
+    jump = 0
+    for (a_t, a_l), (b_t, b_l) in zip(seq, seq[1:]):
+        if b_t - a_t <= 160:
+            jump += abs(b_l - a_l)
+    jump_rate = jump / max(1.0, active_sec)
+    # 纵连：同轨 150ms 内连打的键数占比
+    by_lane = collections.defaultdict(list)
+    for t_, l_ in tap_l:
+        by_lane[l_].append(t_)
+    jack = 0
+    for arr in by_lane.values():
+        for a_, b_ in zip(arr, arr[1:]):
+            if b_ - a_ <= 150:
+                jack += 1
+    jack_frac = jack / max(1, len(tap_l))
+    active_ratio = active_sec / max(0.001, (t1 - t0) / 1000.0)
+
     uni = 1.0
     if len(act_dens) > 2 and statistics.mean(act_dens) > 0:
         uni = max(0.0, 1.0 - statistics.pstdev(act_dens) / statistics.mean(act_dens))
 
     raw = {
-        'stamina': mean_nps * (active_sec / 60.0) ** 0.35 + 6.0 * hi_frac,
-        'reading': arc_share * 10.0 + mixed * 6.0 + min(3.0, len(timings) / 6.0),
-        'coordination': chord_rate * 6.0 + mixed * 4.0,
-        'burst': peak2,
+        'stamina': mean_nps * (0.55 + 0.45 * active_ratio) * (active_sec / 60.0) ** 0.30 + 4.0 * hi_frac,
+        # 读谱 = 眼睛要处理的东西：变速 + 蛇键混搭 + 少量蛇（视觉复杂度）
+        'reading': min(4.0, len(timings) / 5.0) * 3.0 + mixed * 2.0,
+        # 协调 = 两只手做不同的事：蛇（含蛇键）+ 混搭 + 多押
+        'coordination': arc_share * 14.0 + mixed * 4.0 + chord_rate * 4.0,
+        'burst': peak2 * (1.0 + 0.6 * jack_frac) + 10.0 * jump_rate,   # 峰值 + 纵连 + 位移
         'stability': (active_sec / 60.0) * (0.5 + uni),
     }
     return {'raw': {k: round(v, 3) for k, v in raw.items()},
             'active_sec': round(active_sec, 1), 'longest_sec': round(longest, 1),
             'seg_n': len(segs), 'active_ratio': round(active_sec / max(0.001, (t1 - t0) / 1000.0), 2),
             'mean_nps_active': round(mean_nps, 2), 'arc_share': round(arc_share, 3),
-            'mixed_rate': round(mixed, 3), 'chord_rate': round(chord_rate, 2), 'peak2': round(peak2, 2)}
+            'mixed_rate': round(mixed, 3), 'chord_rate': round(chord_rate, 2), 'peak2': round(peak2, 2),
+            'jump_rate': round(jump_rate, 2), 'jack_frac': round(jack_frac, 3),
+            'active_ratio': round(active_ratio, 2)}
 
 
 def main():
@@ -198,7 +223,7 @@ def main():
             cbands[where[k]].append((k, fv))
 
     def rank_pct(vals, v):
-        if not vals:
+        if not vals or len(vals) <= 1:
             return 0.5
         lo = sum(1 for x in vals if x < v)
         return round(lo / max(1, len(vals) - 1), 3)
@@ -215,10 +240,21 @@ def main():
         if not f:
             continue
         grp = where[key]
-        zs = {d: round((f['raw'][d] - stats[(grp, d)][0]) / stats[(grp, d)][1], 2) for d in DIMS}
+        # 用「同等级全部谱面」里的排名做归一化：抗偏态、抗零膨胀，比 z 分数稳。
+        # pct=0 → z=-2，pct=0.5 → z=0，pct=1 → z=+2，再截断 ±1.9。
+        pcts = {d: rank_pct(pool[grp][d], f['raw'][d]) for d in DIMS}
+        zs = {d: round((pcts[d] - 0.5) * 4.0, 2) for d in DIMS}
         dc = {d: round(max(1.0, min(12.5, c['constant'] + K * max(-1.9, min(1.9, zs[d])))), 1) for d in DIMS}
-        label = max((('stamina', '底力'), ('reading', '读谱'), ('coordination', '协调'),
-                     ('burst', '爆发'), ('stability', '稳定')), key=lambda kv: zs[kv[0]])[1]
+        # 一个谱的难点可以复合：明显高于自身定数的维度都列出来（最多 3 个）
+        names = (('stamina', '底力'), ('reading', '读谱'), ('coordination', '协调'),
+                 ('burst', '爆发'), ('stability', '稳定'))
+        up = sorted([(zs[d], cn) for d, cn in names if zs[d] >= 0.45], reverse=True)
+        if not up:
+            up = [max([(zs[d], cn) for d, cn in names])]
+        label = '·'.join(cn for _, cn in up[:3])
+        # 蛇密度是绝对特征：≥60% 的键是蛇，不管同段排名都标出来
+        if f['arc_share'] >= 0.60 and '蛇' not in label:
+            label = (label + '·蛇') if label else '蛇'
         fv = (cf.get(c['song_id']) or {}).get(c['difficulty']) or {}
         cfg = {x: rank_pct(cstat.get((grp, x), []), fv[x]) for x in CKD if x in fv}
         out.append({'song_id': c['song_id'], 'difficulty': c['difficulty'], 'title': c['title'],
@@ -230,7 +266,9 @@ def main():
                     'active_sec': f['active_sec'], 'longest_sec': f['longest_sec'],
                     'seg_n': f['seg_n'], 'active_ratio': f['active_ratio'],
                     'mean_nps_active': f['mean_nps_active'], 'arc_share': f['arc_share'],
-                    'mixed_rate': f['mixed_rate'], 'chord_rate': f['chord_rate'], 'peak2': f['peak2']})
+                    'mixed_rate': f['mixed_rate'], 'chord_rate': f['chord_rate'], 'peak2': f['peak2'],
+                    'jump_rate': f.get('jump_rate'), 'jack_frac': f.get('jack_frac'),
+                    'active_ratio': f.get('active_ratio')})
 
     out.sort(key=lambda r: -r['constant'])
     json.dump({'meta': {'k': K, 'seg_min_sec': MIN_SEG / 1000, 'bands': len(keys),
