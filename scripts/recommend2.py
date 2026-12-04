@@ -375,9 +375,77 @@ def fmt(n):
     return f"{n:,}"
 
 
-def html(rep, b50, src_img):
+CHART_COLORS = {'ptt': '#e8c56a', 'stamina': '#7fd8ff', 'burst': '#ff9a76',
+                'reading': '#b6a4ff', 'coordination': '#8fe3a8'}
+
+
+def chart_svg(history):
+    """把历史记录画成一张折线图：PTT + 四维，共五条线。"""
+    rows = [r for r in (history or []) if r.get('ptt') is not None]
+    if not rows:
+        return '<div class="sub" style="padding:14px 4px">还没有历史记录，这次分析会作为第一笔。</div>'
+    series = [('ptt', 'PTT', lambda r: r.get('ptt'))]
+    for d in DIMS:
+        series.append((d, DIM_CN[d], (lambda dd: (lambda r: (r.get('dims') or {}).get(dd)))(d)))
+    vals = [v for _, _, get in series for v in (get(r) for r in rows) if v is not None]
+    if not vals:
+        return ''
+    lo, hi = min(vals), max(vals)
+    pad = max(0.12, (hi - lo) * 0.18)
+    lo, hi = lo - pad, hi + pad
+    W, H = 1000, 300
+    L, R, T, B = 46, 14, 16, 30
+    n = len(rows)
+    step = (W - L - R) / max(1, n - 1) if n > 1 else 0
+
+    def X(i):
+        return L + (step * i if n > 1 else (W - L - R) / 2)
+
+    def Y(v):
+        return T + (hi - v) / (hi - lo) * (H - T - B)
+
+    grid = ''
+    for k in range(4):
+        v = lo + (hi - lo) * k / 3
+        y = Y(v)
+        grid += ('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#262a38"/>'
+                 '<text x="%d" y="%.1f" fill="#8b90a3" font-size="11" text-anchor="end">%.1f</text>'
+                 % (L, y, W - R, y, L - 8, y + 4, v))
+    labels = ''
+    allow = max(1, n // 6)
+    for i, r in enumerate(rows):
+        if i % allow and i != n - 1:
+            continue
+        labels += ('<text x="%.1f" y="%d" fill="#8b90a3" font-size="11" text-anchor="middle">%s</text>'
+                   % (X(i), H - 8, str(r.get('ts', ''))[5:10]))
+    lines, dots, legend = [], [], []
+    for key, name, get in series:
+        pts = [(X(i), Y(get(r))) for i, r in enumerate(rows) if get(r) is not None]
+        if not pts:
+            continue
+        col = CHART_COLORS[key]
+        w = 3 if key == 'ptt' else 1.8
+        if len(pts) > 1:
+            lines.append('<polyline fill="none" stroke="%s" stroke-width="%.1f" '
+                         'stroke-linejoin="round" points="%s"/>'
+                         % (col, w, ' '.join('%.1f,%.1f' % (x, y) for x, y in pts)))
+        for x, y in pts:
+            dots.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                        % (x, y, 2.6 if key == 'ptt' else 2, col))
+        legend.append('<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'
+                      '<i style="width:14px;height:3px;background:%s;display:inline-block"></i>%s</span>'
+                      % (col, name))
+    return ('<div style="margin:2px 0 10px;font-size:12px;color:#cfd3e6">%s</div>'
+            '<svg viewBox="0 0 %d %d" style="width:100%%;height:auto">%s%s%s%s</svg>'
+            '<div class="sub" style="font-size:12px">共 %d 次记录 · 最后更新 %s</div>'
+            % (''.join(legend), W, H, grid, labels, ''.join(lines), ''.join(dots),
+               n, str(rows[-1].get('ts', ''))[:16].replace('T', ' ')))
+
+
+def html(rep, b50, src_img, history=None):
     A = rep['ability']
     ov = rep['overall']
+    history = history or []
 
     def bar(v, lo, hi):
         w = max(2, min(100, (v - lo) / (hi - lo) * 100))
@@ -485,6 +553,9 @@ th{{color:var(--mut);font-weight:500}}
     <div class="sub" style="margin-top:6px">Best50 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f} · 按 B50 公式算 {rep['b50']:.4f}{('（海报 ' + format(rep['poster_ptt'], '.4f') + '）') if rep.get('poster_ptt') else ''}</div></div>
   <div class="card"><div class="sub">四维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
 </div>
+<h2>历史趋势</h2>
+<div class="card">{chart_svg(history)}</div>
+
 <h2>推分：定数略高、强项维度压得住，按目标分打</h2>
 <div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌。目标分从 9.80M 起，模型有把握就自动抬到 9.90 / 9.95 / 10.00M；「单曲 PTT」= 那一档目标分能拿到的单曲潜力值。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
 <h2>按配置推荐：叠键 / 散打 / 三连 / 交互</h2>
