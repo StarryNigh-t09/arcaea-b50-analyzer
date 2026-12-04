@@ -5,12 +5,25 @@
 
 同一个 ID、同一天、同一个 PTT 的重复上传会被去重（防止手滑刷出一堆点）。
 """
+import hashlib
 import json
 import os
 import re
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HDIR = os.path.join(BASE, 'data', 'history')
+
+
+def version():
+    """算法版本：维度构建脚本 + 推荐脚本 + dims.json 的指纹。
+    算法一改，旧记录会在下次加载时自动重算。"""
+    h = hashlib.md5()
+    for rel in ('scripts/build_dims3.py', 'scripts/recommend2.py', 'data/dims.json'):
+        try:
+            h.update(open(os.path.join(BASE, rel), 'rb').read())
+        except OSError:
+            pass
+    return h.hexdigest()[:8]
 
 
 def safe(pid):
@@ -54,10 +67,44 @@ def add(pid, rec):
 def make(pid, rep, src='', ts=None):
     """从 analyse() 的结果造一条记录。"""
     import time
+    raw = []
+    for e in (rep.get('entries') or []):
+        if not e.get('in_best'):
+            continue
+        p = e.get('p') or {}
+        if not p.get('song_id') or not e.get('score'):
+            continue
+        raw.append({'song_id': p.get('song_id'), 'difficulty': p.get('difficulty'),
+                    'title': p.get('title'), 'constant': p.get('constant'),
+                    'score': int(e['score']), 'status': e.get('status') or 'TC'})
     return {
+        'ver': version(),
         'ts': ts or time.strftime('%Y-%m-%dT%H:%M:%S'),
         'ptt': round(float(rep['overall']), 3),
         'b50': round(float(rep.get('b50') or 0), 3),
         'dims': {k: round(float(v), 3) for k, v in rep['ability'].items()},
         'src': src,
+        'raw': raw,
     }
+
+
+def recompute(pid):
+    """算法变了就把旧记录重算一遍（分数和 PTT 不动，只重算四维能力）。"""
+    import recommend2
+    rows = load(pid)
+    cur = version()
+    changed = False
+    for r in rows:
+        if r.get('ver') == cur or not r.get('raw'):
+            continue
+        b50 = {'player': {'ptt': r.get('ptt')}, 'best': r['raw']}
+        try:
+            rep = recommend2.analyse(b50, ptt_override=r.get('ptt'))
+        except SystemExit:
+            continue
+        r['dims'] = {k: round(float(v), 3) for k, v in rep['ability'].items()}
+        r['ver'] = cur
+        changed = True
+    if changed:
+        save(pid, rows)
+    return rows
