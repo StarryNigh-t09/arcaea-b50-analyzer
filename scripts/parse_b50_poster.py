@@ -15,7 +15,7 @@ import re
 import statistics
 import sys
 
-BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = os.environ.get('ARCAEA_HOME') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE, 'vendor'))
 sys.path.insert(0, os.path.join(BASE, 'lib'))
 
