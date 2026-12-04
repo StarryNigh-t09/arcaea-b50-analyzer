@@ -14,7 +14,8 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault('ARCAEA_HOME', BASE)   # 冻结后脚本模块靠它找 data/
 sys.path.insert(0, os.path.join(BASE, 'vendor'))
 sys.path.insert(0, os.path.join(BASE, 'scripts'))
 sys.path.insert(0, os.path.join(BASE, 'lib'))
@@ -166,5 +167,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print(f'Arcaea b50 分析器已启动： http://127.0.0.1:{PORT}')
-    ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
+    url = f'http://127.0.0.1:{PORT}'
+    print(f'Arcaea b50 分析器已启动： {url}')
+    print('关闭这个黑窗口就退出（浏览器里刷新页面不会丢历史记录）。')
+    try:
+        import threading
+        import webbrowser
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    except Exception:
+        pass
+    try:
+        ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
+    except OSError as e:
+        print(f'端口 {PORT} 被占用：{e}；换个端口：set PORT=8766 后再运行。')
