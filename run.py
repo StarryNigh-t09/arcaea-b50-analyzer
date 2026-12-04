@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(BASE, 'vendor'))
 sys.path.insert(0, os.path.join(BASE, 'scripts'))
 sys.path.insert(0, os.path.join(BASE, 'lib'))
 
+import history
 import recommend2  # noqa: E402
 
 
@@ -34,6 +35,7 @@ def main():
     ap.add_argument('image')
     ap.add_argument('-o', '--out', default=os.path.join(BASE, 'data', 'report.html'))
     ap.add_argument('--b50-out', default=os.path.join(BASE, 'data', 'b50.json'))
+    ap.add_argument('--ts', default=None, help='历史记录用的时间戳（补录旧图时用）')
     ap.add_argument('--ptt', type=float, default=None,
                     help='你的真实 PTT（RankHub 缺新曲，海报会偏低）')
     args = ap.parse_args()
@@ -43,7 +45,9 @@ def main():
     b50.setdefault('unresolved', [])
     json.dump(b50, open(args.b50_out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     rep = recommend2.analyse(b50, ptt_override=args.ptt)
-    page = recommend2.html(rep, b50, os.path.basename(args.image))
+    pid = (b50.get('player') or {}).get('id') or 'unknown'
+    hist = history.add(pid, history.make(pid, rep, os.path.basename(args.image), args.ts))
+    page = recommend2.html(rep, b50, os.path.basename(args.image), history=hist)
     open(args.out, 'w', encoding='utf-8').write(page)
 
     print(f"识别 {len(b50['audit'])} 张，未识别 {len(b50['unresolved'])} 张")
@@ -55,6 +59,7 @@ def main():
           f"{sum(recommend2.single_ptt(e['p']['constant'], e['score'], e['status']) for e in rep['entries'])/len(rep['entries']):.3f}")
     print('弱项：' + ' '.join(f"{recommend2.DIM_CN[d]} {rep['ability'][d]:.2f}" for d in rep['weak'][:3]))
     print(f'推分 {len(rep["pushes"])} 条，练习 {len(rep["practices"])} 条，曲包 {len(rep["packs"])} 个')
+    print(f'历史记录 {len(hist)} 次（玩家 {pid}）')
     print('报告：', args.out)
 
 
