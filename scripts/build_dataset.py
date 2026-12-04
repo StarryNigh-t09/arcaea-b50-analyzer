@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data"
 
-# ratingClass：0=PST 1=PRS 2=FTR 3=BYD 4=ETR
-CLASS_NAME = {0: "PST", 1: "PRS", 2: "FTR", 3: "BYD", 4: "ETR"}
+# ratingClass：0=PST 1=PRS 2=FTR 3=BYD 4=ETR 5=INS（v7.0 新增的 Inscribed）
+CLASS_NAME = {0: "PST", 1: "PRS", 2: "FTR", 3: "BYD", 4: "ETR", 5: "INS"}
 
 # songlist 里的 rating 是定数取整，展示等级另由 level_of() 按定数区间算
 
@@ -55,6 +55,17 @@ def main() -> None:
     constants = load("constants.json")["songConstants"]
     meta = load("chartmeta.json")["songChartInfo"]
 
+    # 定数：constants.json 没有 INS，用中文维基定数详表的「BYD/INS」列兜底
+    wiki5: dict[str, float] = {}
+    wiki_path = ROOT / "data" / "wiki" / "wiki_const_table.json"
+    if wiki_path.exists():
+        for r in json.loads(wiki_path.read_text(encoding="utf-8"))[1:]:
+            if len(r) >= 5 and r[0].strip() and r[4].strip():
+                try:
+                    wiki5[r[0].strip()] = float(r[4])
+                except ValueError:
+                    pass
+
     aliases: dict[str, list[str]] = {}
     old_path = RAW / "arcsong.json"
     if old_path.exists():
@@ -78,7 +89,11 @@ def main() -> None:
         chart_list: list[dict] = []
 
         for class_id, name in CLASS_NAME.items():
-            if name not in consts:
+            enum = song["title_localized"].get("en", "").strip()
+            const = consts.get(name)
+            if const is None and name in ("INS", "BYD"):
+                const = wiki5.get(enum)
+            if const is None or name not in note_map:
                 continue
             d = diff_by_class.get(class_id, {})
             title = (d.get("title_localized") or song["title_localized"]).get("en", "")
@@ -90,8 +105,8 @@ def main() -> None:
                 "title": title,
                 "difficulty": name,
                 "rating_class": class_id,
-                "level": level_of(consts[name]),
-                "constant": consts[name],
+                "level": level_of(const),
+                "constant": const,
                 "notes": notes,
                 "duration_sec": duration_sec,
                 "nps": nps,
