@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(BASE, 'scripts'))
 sys.path.insert(0, os.path.join(BASE, 'lib'))
 
 from parse_b50_poster import parse_image  # noqa: E402
+import history
 import recommend2  # noqa: E402
 
 PORT = int(os.environ.get('PORT', 8765))
@@ -147,7 +148,9 @@ class Handler(BaseHTTPRequestHandler):
             if ptt_in and not (5.0 <= ptt_in <= 14.0):
                 ptt_in = None
             rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
-            page = recommend2.html(rep, b50, fname)
+            pid = (b50.get('player') or {}).get('id') or 'unknown'
+            hist = history.add(pid, history.make(pid, rep, fname))
+            page = recommend2.html(rep, b50, fname, history=hist)
             json.dump(b50, open(os.path.join(BASE, 'data', 'b50.json'), 'w', encoding='utf-8'),
                       ensure_ascii=False, indent=1)
             open(os.path.join(BASE, 'data', 'report.html'), 'w', encoding='utf-8').write(page)
