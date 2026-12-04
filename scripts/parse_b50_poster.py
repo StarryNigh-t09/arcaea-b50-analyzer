@@ -248,6 +248,24 @@ def _potential(boxes, first_row_y):
     return None
 
 
+def _player_id(boxes, first_row_y):
+    """海报左上角的玩家 ID。RankHub 打码成 198******80，OCR 会把它拆成三段，
+    所以先按行合并再匹配。"""
+    import re as _re
+    head = [b for b in boxes if b['y'] < first_row_y]
+    rows = {}
+    for b in head:
+        key = round(b['y'] / 14.0)
+        rows.setdefault(key, []).append(b)
+    pat = _re.compile(r'\d{3}\*{3,}\d{2,3}')
+    for key in sorted(rows):
+        line = ''.join(x['t'] for x in sorted(rows[key], key=lambda z: z['x'])).replace(' ', '')
+        m = pat.search(line)
+        if m:
+            return m.group(0)
+    return ''
+
+
 def parse_image(path):
     """图片 → b50 dict（含 audit / unresolved）"""
     img = cv2.imread(path)
@@ -372,7 +390,8 @@ def parse_image(path):
 
     ok = [r for r in rows if r['score']]
     ok.sort(key=lambda r: -single_ptt(r['constant'], r['score'], r['status']))
-    return {'player': {'name': 'from-poster', 'ptt': potential},
+    pid = _player_id(boxes, first_row)
+    return {'player': {'name': 'from-poster', 'id': pid, 'ptt': potential},
             'best': ok[:50], 'recent': [],
             'unresolved': unresolved, 'audit': audit}
 
