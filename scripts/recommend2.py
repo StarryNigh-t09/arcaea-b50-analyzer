@@ -236,27 +236,44 @@ def analyse(b50, owned_extra=None, ptt_override=None):
                        dtot=after_add(base, tp) - base_total)
         return row
 
+    def coverage(p):
+        """面板覆盖：你有几维的实力压得住这张谱（ability >= 维度定数）。"""
+        return sum(1 for d in DIMS if ability[d] >= p['dim_consts'][d])
+
+    def margin(p):
+        """富余度：平均比这张谱的要求高多少。覆盖数量在低定数谱上全是 4，
+        真正能分档的是富余度。"""
+        return sum(ability[d] - p['dim_consts'][d] for d in DIMS) / len(DIMS)
+
+    def target_for(p):
+        """目标分阶梯（2026-12-04 用户口径）：
+           已打到 9.90M 以上 → 9.95M
+           富余 ≥0.8 → 9.90M；0.4~0.8 → 9.85M；0~0.4 → 9.80M
+           富余 <0 → 不推荐
+        """
+        cov = coverage(p)
+        key = (p['song_id'], p['difficulty'])
+        if key in by_key and by_key[key]['score'] >= 9_900_000:
+            return 9_950_000, cov
+        m = margin(p)
+        if m >= 0.8:
+            return 9_900_000, cov
+        if m >= 0.4:
+            return 9_850_000, cov
+        if m >= 0.0:
+            return 9_800_000, cov
+        return None, cov
+
     def pick(p, em, md):
-        """从低到高试 9.80 / 9.90 / 9.95 / 10.00M，取「模型有把握」的最高一档。
-        9.80M 都不划算时退回 9.80M 那档（标挑战），一档都拿不到就放弃。"""
-        best_row = None
-        for node in NODES:
-            row = make_row(p, node, em, md)
-            if not row or row['dtot'] <= 0:
-                continue
-            if row.get('conf') == '挑战':
-                continue
-            # 没打过的新谱：模型没把握就别直接喊 9.9/9.95，先按 9.80 打
-            if row.get('kind') == 'new' and node > NODES[0] and row.get('conf') != '较稳':
-                continue
-            best_row = row
-        if best_row is None:
-            for node in (NODES[0], 10_000_000):
-                row = make_row(p, node, em, md)
-                if row and row['dtot'] > 0.0004:
-                    best_row = row
-                    break
-        return best_row
+        node, cov = target_for(p)
+        if node is None:
+            return None
+        row = make_row(p, node, em, md)
+        if row:
+            row['cov'] = cov
+        if row and row['dtot'] > 0:
+            return row
+        return None
 
     pushes = []
     for p in prof:
@@ -557,7 +574,7 @@ th{{color:var(--mut);font-weight:500}}
 <div class="card">{chart_svg(history)}</div>
 
 <h2>推分：定数略高、强项维度压得住，按目标分打</h2>
-<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：打 9,800,000 对应定数 <b>{rep.get('c_star', 0):.2f}</b>，往上往下各 0.5 找歌。目标分从 9.80M 起，模型有把握就自动抬到 9.90 / 9.95 / 10.00M；「单曲 PTT」= 那一档目标分能拿到的单曲潜力值。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
+<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：拿 <b>{rep.get('c_star', 0):.2f}</b> 上下各 0.5 找歌。目标分阶梯：已打到 9.90M 以上的推 9.95M；其余看面板富余——富余 ≥0.8 推 9.90M，0.4~0.8 推 9.85M，0~0.4 推 9.80M，富余不足的不推。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
 <h2>按配置推荐：叠键 / 散打 / 三连 / 交互</h2>
 {cfg_html or '<div class="card">没有合适的</div>'}
 <h2>练习：不越级，专攻你的弱项</h2>
