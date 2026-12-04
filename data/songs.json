@@ -2534,17 +2534,20 @@
    "difficulties": [
     "PST",
     "PRS",
-    "FTR"
+    "FTR",
+    "INS"
    ],
    "constants": {
     "PST": 6.5,
     "PRS": 8.8,
-    "FTR": 10.6
+    "FTR": 10.6,
+    "INS": 11.8
    },
    "notes": {
     "PST": 920,
     "PRS": 1137,
-    "FTR": 1614
+    "FTR": 1614,
+    "INS": 2119
    },
    "aliases": []
   },
@@ -3687,17 +3690,20 @@
    "difficulties": [
     "PST",
     "PRS",
-    "FTR"
+    "FTR",
+    "INS"
    ],
    "constants": {
     "PST": 7.5,
     "PRS": 9.6,
-    "FTR": 10.9
+    "FTR": 10.9,
+    "INS": 12.0
    },
    "notes": {
     "PST": 1008,
     "PRS": 1178,
-    "FTR": 1888
+    "FTR": 1888,
+    "INS": 2228
    },
    "aliases": []
   },
@@ -4154,17 +4160,20 @@
    "difficulties": [
     "PST",
     "PRS",
-    "FTR"
+    "FTR",
+    "INS"
    ],
    "constants": {
     "PST": 5.5,
     "PRS": 8.3,
-    "FTR": 10.3
+    "FTR": 10.3,
+    "INS": 11.4
    },
    "notes": {
     "PST": 858,
     "PRS": 1002,
-    "FTR": 1405
+    "FTR": 1405,
+    "INS": 1663
    },
    "aliases": []
   },
@@ -11912,17 +11921,20 @@
    "difficulties": [
     "PST",
     "PRS",
-    "FTR"
+    "FTR",
+    "INS"
    ],
    "constants": {
     "PST": 5.5,
     "PRS": 8.5,
-    "FTR": 10.4
+    "FTR": 10.4,
+    "INS": 11.5
    },
    "notes": {
     "PST": 889,
     "PRS": 1052,
-    "FTR": 1503
+    "FTR": 1503,
+    "INS": 2032
    },
    "aliases": []
   },
