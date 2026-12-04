@@ -10,7 +10,7 @@ import json
 import os
 import re
 
-BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = os.environ.get('ARCAEA_HOME') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HDIR = os.path.join(BASE, 'data', 'history')
 
 
