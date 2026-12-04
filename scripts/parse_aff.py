@@ -13,7 +13,7 @@ import json, math, os, re, collections
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AFF = os.path.join(BASE, 'data', 'aff')
 OUT = os.path.join(BASE, 'data', 'chart_features.json')
-DIFF = {'0': 'PST', '1': 'PRS', '2': 'FTR', '3': 'BYD', '4': 'ETR'}
+DIFF = {'0': 'PST', '1': 'PRS', '2': 'FTR', '3': 'BYD', '4': 'ETR', '5': 'INS'}
 
 RE_TAP = re.compile(r'^\((\d+),(\d+)\);')
 RE_HOLD = re.compile(r'^hold\((\d+),(\d+),(\d+)\);')
