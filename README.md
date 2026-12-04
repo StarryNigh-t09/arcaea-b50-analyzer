@@ -7,7 +7,16 @@
 - 练习：专挑吃你弱项、但整体不越级的谱。
 - 配置：叠键 / 散打 / 三连音 / 交互四类，各推 3 张。
 
-## 快速开始
+## 直接下载（Windows，不用装 Python）
+
+到 [Releases](https://github.com/StarryNigh-t09/arcaea-b50-analyzer/releases) 下 `ArcaeaB50-win64.zip`，
+解压到任意目录，双击 `ArcaeaB50.exe`：会自动开浏览器，把 b50 海报拖进去就行。
+
+- 解压后约 330 MB（OCR 模型和依赖都在里面），不需要联网，不上传任何图片。
+- 数据都在 `data/` 目录里，可以直接改；`data/history/` 存历史记录。
+- 第一次启动浏览器可能慢几秒，黑窗口别关，关了服务就停了。
+
+## 快速开始（源码）
 
 ```bash
 pip install -r requirements.txt          # 只要 pillow / numpy / opencv；OCR 可选
