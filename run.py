@@ -46,7 +46,8 @@ def main():
     json.dump(b50, open(args.b50_out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     rep = recommend2.analyse(b50, ptt_override=args.ptt)
     pid = (b50.get('player') or {}).get('id') or 'unknown'
-    hist = history.add(pid, history.make(pid, rep, os.path.basename(args.image), args.ts))
+    history.add(pid, history.make(pid, rep, os.path.basename(args.image), args.ts))
+    hist = history.recompute(pid)
     page = recommend2.html(rep, b50, os.path.basename(args.image), history=hist)
     open(args.out, 'w', encoding='utf-8').write(page)
 
