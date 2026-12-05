@@ -44,7 +44,6 @@ button:disabled{opacity:.5;cursor:default}
   <div class="drop" id="drop">点这里选图，或把图片拖进来</div>
   <input type="file" id="f" accept="image/*">
   <input id="packs" placeholder="已购曲包（可选，逗号分隔，如 Luminous Sky, Black Fate）" style="width:100%;margin-top:12px;padding:10px;border-radius:10px;border:1px solid #333a4f;background:#11131b;color:#e6e8f0;font-size:13px;box-sizing:border-box">
-  <input id="ptt" placeholder="你的真实 PTT（可选；RankHub 缺新曲，海报会偏低）" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #333a4f;background:#11131b;color:#e6e8f0;font-size:13px;box-sizing:border-box">
   <button id="go" disabled>开始分析</button>
   <div id="log"></div>
 </div>
@@ -61,7 +60,6 @@ go.onclick=async()=>{
   if(!file)return; go.disabled=true; log.textContent='解析中…（OCR 约 30 秒）';
   const fd=new FormData(); fd.append('image',file);
   const pk=document.getElementById('packs').value.trim(); if(pk)fd.append('packs',pk);
-  const pv=document.getElementById('ptt').value.trim(); if(pv)fd.append('ptt',pv);
   try{const r=await fetch('/analyze',{method:'POST',body:fd});
     if(!r.ok){log.textContent='失败：'+await r.text();go.disabled=false;return}
     document.open();document.write(await r.text());document.close();
@@ -104,6 +102,24 @@ def read_last():
         return json.load(open(LAST_JSON, encoding='utf-8'))
     except Exception:
         return None
+
+
+def _digits(s):
+    return re.sub(r'\D', '', str(s or ''))
+
+
+def same_person(a, b):
+    """海报上的 ID 是打码的，OCR 每次可能差一两个字符。
+    数字位数一致、且同位置至少 70% 相同，就当成同一个人。"""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    da, db = _digits(a), _digits(b)
+    if not da or len(da) != len(db):
+        return False
+    same = sum(1 for x, y in zip(da, db) if x == y)
+    return same >= max(3, int(round(len(da) * 0.7)))
 
 
 def topbar(pid, ts, prev, n):
@@ -203,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
             pid = (b50.get('player') or {}).get('id') or 'unknown'
             prev = (read_last() or {}).get('pid')
+            if prev and same_person(prev, pid):
+                pid = prev           # 同一人：OCR 抖动的写法统一成上次那个，别触发切换
             ts = time.strftime('%Y-%m-%dT%H:%M:%S')
             hist = history.add(pid, history.make(pid, rep, fname))
             page = recommend2.html(rep, b50, fname, history=hist)
