@@ -181,8 +181,8 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         s_ = (s_[:49] + [v]) if len(s_) >= 50 else (s_ + [v])
         return total(s_)
 
-    # 10,000,000 是 PM，不适合当常规目标；只有你已经打到 9.95M 以上才拿它兜底。
-    NODES = [9_800_000, 9_900_000, 9_950_000]
+    # 目标分档：9.70 起每 5 万分一档，到 10.00（PM）为止。
+    NODES = [9_700_000 + 50_000 * i for i in range(7)]
     base = [e['ptt'] for e in best]
     base_total = total(base)
     mean_ability = sum(ability.values()) / len(ability)
@@ -245,24 +245,39 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         真正能分档的是富余度。"""
         return sum(ability[d] - p['dim_consts'][d] for d in DIMS) / len(DIMS)
 
+    def typical_score(c):
+        """你自己在同定数谱上的常见分数（±0.2 内取中位），用来定「往上够一档」的起点。"""
+        s = sorted(e['score'] for e in best if abs(e['p']['constant'] - c) <= 0.2)
+        if len(s) >= 3:
+            return s[len(s) // 2]
+        if len(s) == 1:
+            return s[0]
+        return None
+
     def target_for(p):
-        """目标分阶梯（2026-12-04 用户口径）：
-           已打到 9.90M 以上 → 9.95M
-           富余 ≥0.8 → 9.90M；0.4~0.8 → 9.85M；0~0.4 → 9.80M
-           富余 <0 → 不推荐
+        """目标分 = 你在同定数谱上的常见分，往上挪一档（0.05M），落到 9.70~10.00 的网格上。
+        这样会按定数分出 9.75 / 9.80 / 9.85 / 9.90 几档，不再是清一色 9.90。
+        富余 < 0（谱面比你强）或已经在 9.95M 以上，就不推。
         """
         cov = coverage(p)
         key = (p['song_id'], p['difficulty'])
-        if key in by_key and by_key[key]['score'] >= 9_900_000:
-            return 9_950_000, cov
-        m = margin(p)
-        if m >= 0.8:
-            return 9_900_000, cov
-        if m >= 0.4:
-            return 9_850_000, cov
-        if m >= 0.0:
-            return 9_800_000, cov
-        return None, cov
+        if margin(p) < 0:
+            return None, cov
+        cur = by_key[key]['score'] if key in by_key else None
+        if cur is not None and cur >= 9_950_000:
+            return None, cov
+        base = typical_score(p['constant'])
+        if base is None:
+            base = cur if cur is not None else 9_700_000
+        want = base + 50_000
+        node = next((n for n in NODES if n >= want), None)
+        if node is None:
+            return None, cov
+        if cur is not None and node <= cur:
+            node = next((n for n in NODES if n > cur), None)
+            if node is None:
+                return None, cov
+        return node, cov
 
     def pick(p, em, md):
         node, cov = target_for(p)
@@ -290,7 +305,19 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         if row:
             pushes.append(row)
     LAB = {'已打过': 0, '较稳': 0, '不确定': 1, '挑战': 2}
-    pushes.sort(key=lambda x: (LAB.get(x.get('conf'), 3), -x['dtot']))
+    # BYD 谱配置不常规、还要解锁：排序打 0.55 折扣，并且最多留 3 条
+    for r in pushes:
+        r['byd'] = r['p']['difficulty'] == 'BYD'
+        r['rank'] = r['dtot'] * (0.55 if r['byd'] else 1.0)
+    pushes.sort(key=lambda x: (LAB.get(x.get('conf'), 3), -x['rank']))
+    kept, nbyd = [], 0
+    for r in pushes:
+        if r['byd']:
+            if nbyd >= 3:
+                continue
+            nbyd += 1
+        kept.append(r)
+    pushes = kept
 
     avg_const = sum(e['p']['constant'] for e in best) / len(best)
 
@@ -322,6 +349,8 @@ def analyse(b50, owned_extra=None, ptt_override=None):
             continue
         sec2 = max((dc[d] - c) for d in DIMS if d != focus)
         value = 2.2 * emph + 0.8 * sec2 + 0.5 * (comfort - c)
+        if p['difficulty'] == 'BYD':      # BYD 配置不常规、还要解锁，往后排
+            value *= 0.6
         prac.append({'p': p, 'est': e, 'hit': emph, 'value': value,
                      'focus': focus, 'margin': -sum(others) / len(others)})
     prac.sort(key=lambda x: -x['value'])
@@ -362,8 +391,9 @@ def analyse(b50, owned_extra=None, ptt_override=None):
             v = p['config'].get(key, 0)
             if v < 0.75:
                 continue
-            cand.append({'p': p, 'score': v, 'est': est(p)})
-        cand.sort(key=lambda x: (-x['score'], -(x['est'] or 0)))
+            cand.append({'p': p, 'score': v, 'est': est(p),
+                         'sortv': v * (0.6 if p['difficulty'] == 'BYD' else 1.0)})
+        cand.sort(key=lambda x: (-x['sortv'], -(x['est'] or 0)))
         by_config.append({'key': key, 'label': label, 'items': cand[:3]})
 
     # 6) 曲包建议：每个已购包里能练的谱数量与平均价值
@@ -478,23 +508,34 @@ def html(rep, b50, src_img, history=None):
           <div class="dd">{rel:+.2f}</div></div>'''
 
     push_rows = ''
-    for x in rep['pushes'][:14]:
-        p = x['p']
-        if x.get('now'):
-            now = fmt(x['now'])
-        else:
-            now = '<span class="tag new">未打</span>'
-        if x.get('kind') == 'new':
-            estc = f"{x['est']:.2f} <span class=\"dim\">({x['est_lo']:.2f}~{x['est_hi']:.2f})</span>"
-            conf = x.get('conf', '')
-            cls = {'较稳': 'ok', '不确定': 'mid', '挑战': 'bad'}.get(conf, 'mid')
-            conf = f'<span class="{cls}">{conf}</span>'
-        else:
-            estc = f"{x['est']:.2f}"
-            conf = '<span class="dim">已打过</span>'
-        push_rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
+    groups = {}
+    for x in rep['pushes']:
+        groups.setdefault(x['node'], []).append(x)
+    shown = 0
+    for node in sorted(groups):
+        if shown >= 20:
+            break
+        rows = groups[node][:4]
+        push_rows += (f'<tr><td colspan="9" class="tier">目标 {fmt(node)} · '
+                      f'{len(groups[node])} 首里挑 {len(rows)} 首</td></tr>')
+        for x in rows:
+            p = x['p']
+            if x.get('now'):
+                now = fmt(x['now'])
+            else:
+                now = '<span class="tag new">未打</span>'
+            if x.get('kind') == 'new':
+                estc = f"{x['est']:.2f} <span class=\"dim\">({x['est_lo']:.2f}~{x['est_hi']:.2f})</span>"
+                conf = x.get('conf', '')
+                cls = {'较稳': 'ok', '不确定': 'mid', '挑战': 'bad'}.get(conf, 'mid')
+                conf = f'<span class="{cls}">{conf}</span>'
+            else:
+                estc = f"{x['est']:.2f}"
+                conf = '<span class="dim">已打过</span>'
+            push_rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
         <td>{now}</td><td>{fmt(x['node'])}</td><td>{estc}</td><td>{conf}</td><td class="up">+{x['dtot']:.4f}</td>
         <td>{DIM_CN.get(x['match'], x['match'])}</td><td>{p.get('pack_name') or ''}</td></tr>'''
+            shown += 1
 
     prac_rows = ''
     for c in rep['practices'][:10]:
@@ -556,6 +597,7 @@ table{{width:100%;border-collapse:collapse}} th,td{{text-align:left;padding:8px 
 th{{color:var(--mut);font-weight:500}}
 .tag{{font-size:11px;padding:1px 5px;border-radius:5px;background:#2b2f42;color:#9fa6c0}}
 .tag.new{{background:#233042;color:#7fb0ff}} td.up{{color:var(--up);font-weight:600}}
+.tier{{background:#1b2340;color:#9fb4ff;font-size:12px;padding:4px 8px;border-radius:6px}}
 .warn{{margin-top:14px;background:#2a1d1d;border:1px solid #5a2b2b;color:#ffb4b4;padding:10px 12px;border-radius:10px;font-size:13px}}
 .foot{{color:var(--mut);font-size:12px;margin-top:22px}}
 </style>
@@ -574,7 +616,7 @@ th{{color:var(--mut);font-weight:500}}
 <div class="card">{chart_svg(history)}</div>
 
 <h2>推分：定数略高、强项维度压得住，按目标分打</h2>
-<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：拿 <b>{rep.get('c_star', 0):.2f}</b> 上下各 0.5 找歌。目标分阶梯：已打到 9.90M 以上的推 9.95M；其余看面板富余——富余 ≥0.8 推 9.90M，0.4~0.8 推 9.85M，0~0.4 推 9.80M，富余不足的不推。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
+<div class="card"><div class="sub" style="margin-bottom:8px">按 PTT 逆运算：拿 <b>{rep.get('c_star', 0):.2f}</b> 上下各 0.5 找歌。目标分：拿你在同定数谱上的常见分，往上够一档 5 万分（9.70~10.00 的网格），所以会分成 9.75 / 9.80 / 9.85 / 9.90 几段；谱面比你强、或已经 9.95M 以上的不推。BYD 谱配置不常规、要解锁，只留最多 3 条。</div><table><tr><th>曲目</th><th>难度</th><th>现在</th><th>目标分</th><th>单曲 PTT</th><th>判断</th><th>总分+</th><th>匹配维度</th><th>曲包</th></tr>{push_rows or '<tr><td colspan=7>没有合适的推分对象</td></tr>'}</table></div>
 <h2>按配置推荐：叠键 / 散打 / 三连 / 交互</h2>
 {cfg_html or '<div class="card">没有合适的</div>'}
 <h2>练习：不越级，专攻你的弱项</h2>
