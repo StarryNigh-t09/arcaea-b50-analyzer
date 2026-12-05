@@ -95,6 +95,42 @@ def parse_multipart(body, ctype):
     return None, None
 
 
+LAST_JSON = os.path.join(BASE, 'data', 'last.json')
+LAST_PAGE = os.path.join(BASE, 'data', 'last_report.html')
+
+
+def read_last():
+    try:
+        return json.load(open(LAST_JSON, encoding='utf-8'))
+    except Exception:
+        return None
+
+
+def topbar(pid, ts, prev, n):
+    """顶部条：当前玩家 + 时间 + 上传新图按钮（粘在页面顶上）。"""
+    when = str(ts).replace('T', ' ')[:16]
+    extra = ''
+    if prev and prev != pid:
+        extra = (f' <span style="color:#ffb86b">已从 {htmlmod.escape(str(prev))} 切换过来</span>')
+    return (
+        '<div style="position:sticky;top:0;z-index:99;display:flex;align-items:center;gap:10px;'
+        'padding:9px 20px;background:rgba(17,19,27,.92);border-bottom:1px solid #262a38;'
+        'font-size:13px;color:#9aa0b5;backdrop-filter:blur(8px)">'
+        f'<b style="color:#e6e8f0;font-size:14px">{htmlmod.escape(str(pid))}</b>'
+        f'<span>{when} 的分析 · 识别 {n} 张</span>{extra}'
+        '<a href="/upload" style="margin-left:auto;background:#7c5cff;color:#fff;text-decoration:none;'
+        'padding:6px 14px;border-radius:8px">上传新图</a></div>')
+
+
+def inject(page, bar):
+    if '<body>' in page:
+        return page.replace('<body>', '<body>' + bar, 1)
+    marker = '<div class="wrap">'
+    if marker in page:
+        return page.replace(marker, bar + marker, 1)
+    return bar + page
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -107,8 +143,24 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_file(self, path_):
+        with open(path_, 'rb') as fh:
+            raw = fh.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def do_GET(self):
         if self.path in ('/', '/index.html'):
+            # 打开就先显示上一次的结果；没有才给上传页
+            st = read_last()
+            if st and os.path.exists(LAST_PAGE):
+                self._send_file(LAST_PAGE)
+            else:
+                self._send(200, INDEX)
+        elif self.path in ('/upload', '/upload.html'):
             self._send(200, INDEX)
         else:
             self._send(404, 'not found')
@@ -129,11 +181,11 @@ class Handler(BaseHTTPRequestHandler):
         kept = os.path.join(updir, f'{time.strftime("%Y%m%d-%H%M%S")}{ext}')
         with open(kept, 'wb') as fh:
             fh.write(data)
-        tmp = kept
         t0 = time.time()
         try:
-            b50 = parse_image(tmp)
-            extra = [x.strip() for x in re.split(r'[,，、\n]', field_value(body, self.headers.get('Content-Type',''), 'packs')) if x.strip()]
+            b50 = parse_image(kept)
+            ctype = self.headers.get('Content-Type', '')
+            extra = [x.strip() for x in re.split(r'[,，、\n]', field_value(body, ctype, 'packs')) if x.strip()]
             if not extra:
                 cfgp = os.path.join(BASE, 'data', 'owned_packs.json')
                 if os.path.exists(cfgp):
@@ -141,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
                         extra = json.load(open(cfgp, encoding='utf-8'))
                     except Exception:
                         extra = []
-            pv = field_value(body, self.headers.get('Content-Type',''), 'ptt').strip()
+            pv = field_value(body, ctype, 'ptt').strip()
             try:
                 ptt_in = float(pv) if pv else None
             except ValueError:
@@ -150,20 +202,21 @@ class Handler(BaseHTTPRequestHandler):
                 ptt_in = None
             rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
             pid = (b50.get('player') or {}).get('id') or 'unknown'
+            prev = (read_last() or {}).get('pid')
+            ts = time.strftime('%Y-%m-%dT%H:%M:%S')
             hist = history.add(pid, history.make(pid, rep, fname))
             page = recommend2.html(rep, b50, fname, history=hist)
+            page = inject(page, topbar(pid, ts, prev, len(b50.get('audit') or [])))
             json.dump(b50, open(os.path.join(BASE, 'data', 'b50.json'), 'w', encoding='utf-8'),
                       ensure_ascii=False, indent=1)
             open(os.path.join(BASE, 'data', 'report.html'), 'w', encoding='utf-8').write(page)
-            self._send(200, page.replace('<div class="wrap">',
-                                         f'<div class="wrap"><p class="sub">用时 {time.time()-t0:.1f}s · '
-                                         f'识别 {len(b50["audit"])} 张 / 未识别 {len(b50["unresolved"])} 张 · '
-                                         f'原图 {os.path.basename(kept)} · '
-                                         f'<a href="/" style="color:#7c5cff">再传一张</a></p>', 1))
+            open(LAST_PAGE, 'w', encoding='utf-8').write(page)   # 下次打开直接显示这个
+            json.dump({'pid': pid, 'ts': ts, 'src': os.path.basename(kept),
+                       'n': len(b50.get('audit') or []), 'sec': round(time.time() - t0, 1)},
+                      open(LAST_JSON, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            self._send(200, page)
         except Exception:
             self._send(500, '<pre>' + htmlmod.escape(traceback.format_exc()) + '</pre>')
-        finally:
-            pass
 
 
 if __name__ == '__main__':
