@@ -25,6 +25,21 @@ import cv2  # noqa: E402
 from ptt import single_ptt  # noqa: E402
 
 MANUAL_ALIAS = {'0、': 'ichirin', 'o、': 'ichirin'}
+
+# 特殊符号曲名 OCR 出来的"人话"（符号识别不出来，只能靠人工约定）
+OCR_SONG = {
+    'at': 'sacrosanct', 'a t': 'sacrosanct', 'tl': 'sacrosanct', '⊥⊬': 'sacrosanct',
+    'o': 'ichirin', 'o、': 'ichirin', '0、': 'ichirin', '〇、': 'ichirin',
+    'ii': 'ii', 'i': 'ii',
+    'w4': 'omegafour', 'ω4': 'omegafour',
+    'mu': 'mu', 'μ': 'mu',
+    'tau': 'tau', 'τ': 'tau',
+    'if': 'onefr', '1f': 'onefr', '1f√': 'onefr',
+    'x': 'infinity', '[x]': 'infinity',
+    '8em': 'eightem', '8-em': 'eightem',
+    'un': 'un', 'mask': 'mask', '~_+': 'mask',
+    'zle': 'azalea', 'azalea': 'azalea',
+}
 DIFFS = ('PST', 'PRS', 'FTR', 'BYD', 'ETR')
 ANCHOR = re.compile(r'^#\s?(\d{1,2})$')
 
@@ -191,6 +206,13 @@ def best_title(profiles, lines, allowed=None):
     pool = allowed or profiles
     keyed = [(norm(p['title']), p) for p in pool]
     keyed += [(norm(a), p) for p in pool for a in (p.get('aliases') or [])]
+    by_id = {}
+    for p in pool:
+        by_id.setdefault(p.get('song_id'), p)
+    for ln in lines:
+        sid = OCR_SONG.get(ln.lower().strip()) or OCR_SONG.get(norm(ln))
+        if sid and sid in by_id:
+            return by_id[sid], 0.99
     best, ratio = None, 0.0
     for ln in lines:
         n = norm(MANUAL_ALIAS.get(ln.lower().strip(), ln))
