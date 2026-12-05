@@ -57,11 +57,25 @@ def save(pid, rows):
 def add(pid, rec):
     """追加一条；同一天同 PTT 视为同一张图，覆盖旧的那条。"""
     rows = load(pid)
+    fp = rec.get('fp')
+    if fp and any(r.get('fp') == fp for r in rows):
+        return rows          # 同一张海报，已经记过了
     key = (round(float(rec.get('ptt') or 0), 3), str(rec.get('ts', ''))[:10])
     rows = [r for r in rows
             if (round(float(r.get('ptt') or 0), 3), str(r.get('ts', ''))[:10]) != key]
     rows.append(rec)
     return save(pid, rows)
+
+
+def fingerprint(pid, raw, ptt):
+    """同一张海报的指纹：玩家 ID + 50 条的（曲子, 难度, 分数, 定数）+ PTT。
+    分数和曲目完全一样就是同一张图，不管文件名/时间怎么变。"""
+    h = hashlib.sha1()
+    h.update((pid or '').encode('utf-8'))
+    for r in sorted(raw, key=lambda x: (str(x.get('song_id')), str(x.get('difficulty')))):
+        h.update(f"{r.get('song_id')}|{r.get('difficulty')}|{r.get('score')}|{r.get('constant')}".encode('utf-8'))
+    h.update(f"{round(float(ptt or 0), 3)}".encode('utf-8'))
+    return h.hexdigest()[:16]
 
 
 def make(pid, rep, src='', ts=None):
@@ -77,10 +91,12 @@ def make(pid, rep, src='', ts=None):
         raw.append({'song_id': p.get('song_id'), 'difficulty': p.get('difficulty'),
                     'title': p.get('title'), 'constant': p.get('constant'),
                     'score': int(e['score']), 'status': e.get('status') or 'TC'})
+    ptt = round(float(rep['overall']), 3)
     return {
         'ver': version(),
+        'fp': fingerprint(pid, raw, ptt),
         'ts': ts or time.strftime('%Y-%m-%dT%H:%M:%S'),
-        'ptt': round(float(rep['overall']), 3),
+        'ptt': ptt,
         'b50': round(float(rep.get('b50') or 0), 3),
         'dims': {k: round(float(v), 3) for k, v in rep['ability'].items()},
         'src': src,
@@ -108,3 +124,22 @@ def recompute(pid):
     if changed:
         save(pid, rows)
     return rows
+
+
+def dedupe(pid):
+    """给没有 fp 的旧记录补指纹，并把重复的删掉（保留最早那条）。"""
+    rows = load(pid)
+    seen, out = {}, []
+    for r in sorted(rows, key=lambda x: str(x.get('ts', ''))):
+        fp = r.get('fp')
+        if not fp and r.get('raw'):
+            fp = fingerprint(pid, r['raw'], r.get('ptt'))
+        if fp and fp in seen:
+            continue
+        if fp:
+            seen[fp] = True
+            r['fp'] = fp
+        out.append(r)
+    if len(out) != len(rows) or any('fp' not in r for r in out):
+        save(pid, out)
+    return out
