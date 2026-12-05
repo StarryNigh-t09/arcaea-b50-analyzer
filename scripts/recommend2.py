@@ -609,7 +609,7 @@ th{{color:var(--mut);font-weight:500}}
 {warn}
 <div class="grid">
   <div class="card"><div class="sub">当前 PTT（Best50）</div><div class="big">{ov:.4f}</div>
-    <div class="sub" style="margin-top:6px">Best50 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f} · 按 B50 公式算 {rep['b50']:.4f}{('（海报 ' + format(rep['poster_ptt'], '.4f') + '）') if rep.get('poster_ptt') else ''}</div></div>
+    <div class="sub" style="margin-top:6px">游戏内 PTT {rep['overall']:.4f}{(' · 海报 ' + format(rep['poster_ptt'], '.4f')) if rep.get('poster_ptt') else ''} · 单曲 PTT 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f}</div></div>
   <div class="card"><div class="sub">四维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
 </div>
 <h2>历史趋势</h2>
