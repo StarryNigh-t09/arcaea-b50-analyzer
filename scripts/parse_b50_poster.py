@@ -44,6 +44,21 @@ DIFFS = ('PST', 'PRS', 'FTR', 'BYD', 'ETR')
 ANCHOR = re.compile(r'^#\s?(\d{1,2})$')
 
 
+OCR_MAP = None  # 惰性加载，见 best_title
+
+def _load_ocr_map():
+    """OCR 校准表：把全部曲名按海报字体渲染后跑 OCR 得到的「字样 → 真名」。
+
+    由 scripts/ocr_title_calib.py 生成。命中它就不必再靠模糊匹配猜。
+    """
+    p = os.path.join(BASE, 'data', 'ocr_title_map.json')
+    try:
+        with open(p, encoding='utf-8') as fh:
+            return {norm(k): v for k, v in json.load(fh).items()}
+    except Exception:
+        return {}
+
+
 def norm(s):
     s = s.lower().replace('’', "'").replace('·', '.').replace('-', ' ')
     return re.sub(r'[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]', '', s)
@@ -203,6 +218,9 @@ def load_profiles():
 
 def best_title(profiles, lines, allowed=None):
     import difflib
+    global OCR_MAP
+    if OCR_MAP is None:
+        OCR_MAP = _load_ocr_map()
     pool = allowed or profiles
     keyed = [(norm(p['title']), p) for p in pool]
     keyed += [(norm(a), p) for p in pool for a in (p.get('aliases') or [])]
@@ -213,6 +231,19 @@ def best_title(profiles, lines, allowed=None):
         sid = OCR_SONG.get(ln.lower().strip()) or OCR_SONG.get(norm(ln))
         if sid and sid in by_id:
             return by_id[sid], 0.99
+    # 先查 OCR 校准表：渲染同一字体的样本能对上的，基本就是它
+    for ln in lines:
+        cands = OCR_MAP.get(norm(ln))
+        if not cands:
+            continue
+        if len(cands) == 1 and cands[0] in by_id:
+            return by_id[cands[0]], 0.97
+        if len(cands) > 1:
+            pool2 = [by_id[c] for c in cands if c in by_id]
+            if allowed:
+                pool2 = [p for p in pool2 if p in allowed] or pool2
+            if len(pool2) == 1:
+                return pool2[0], 0.95
     best, ratio = None, 0.0
     for ln in lines:
         n = norm(MANUAL_ALIAS.get(ln.lower().strip(), ln))
