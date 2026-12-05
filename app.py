@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,17 @@ sys.path.insert(0, os.path.join(BASE, 'lib'))
 from parse_b50_poster import parse_image  # noqa: E402
 import history
 import recommend2  # noqa: E402
+
+LOG = os.path.join(BASE, 'data', 'app.log')
+os.makedirs(os.path.join(BASE, 'data'), exist_ok=True)
+if getattr(sys, 'frozen', False):
+    # 无控制台：所有输出进 data/app.log，出问题看这个文件
+    try:
+        _lf = open(LOG, 'a', encoding='utf-8', buffering=1)
+        sys.stdout = sys.stderr = _lf
+        print('\n=== start', time.strftime('%Y-%m-%d %H:%M:%S'), '===')
+    except Exception:
+        pass
 
 PORT = int(os.environ.get('PORT', 8765))
 INDEX = '''<!doctype html><html lang="zh"><meta charset="utf-8"><title>Arcaea b50 分析器</title>
@@ -104,6 +116,12 @@ def read_last():
         return None
 
 
+QUIT_PAGE = """<!doctype html><html lang="zh"><meta charset="utf-8"><title>已退出</title>
+<style>body{background:#0e0f14;color:#e6e8f0;font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+display:flex;align-items:center;justify-content:center;height:100vh;margin:0}.b{text-align:center}p{color:#8b90a3}</style>
+<div class="b"><h2 style="margin:0 0 8px">程序已退出</h2><p>这个页面可以关掉了。再双击程序就会重新启动。</p></div></html>"""
+
+
 def _digits(s):
     return re.sub(r'\D', '', str(s or ''))
 
@@ -135,7 +153,8 @@ def topbar(pid, ts, prev, n):
         f'<b style="color:#e6e8f0;font-size:14px">{htmlmod.escape(str(pid))}</b>'
         f'<span>{when} 的分析 · 识别 {n} 张</span>{extra}'
         '<a href="/upload" style="margin-left:auto;background:#7c5cff;color:#fff;text-decoration:none;'
-        'padding:6px 14px;border-radius:8px">上传新图</a></div>')
+        'padding:6px 14px;border-radius:8px">上传新图</a>'
+        '<a href="/quit" style="color:#8b90a3;text-decoration:none;padding:6px 10px">退出</a></div>')
 
 
 def inject(page, bar):
@@ -145,6 +164,13 @@ def inject(page, bar):
     if marker in page:
         return page.replace(marker, bar + marker, 1)
     return bar + page
+
+
+class Server(ThreadingHTTPServer):
+    # Windows 上 allow_reuse_address=True 会允许第二个进程抢占同一端口，
+    # 导致「双击两次」时悄悄起两个服务。关掉它，端口被占就老老实实报错。
+    allow_reuse_address = False
+    daemon_threads = True
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -178,6 +204,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, INDEX)
         elif self.path in ('/upload', '/upload.html'):
             self._send(200, INDEX)
+        elif self.path == '/quit':
+            self._send(200, QUIT_PAGE)
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
         else:
             self._send(404, 'not found')
 
@@ -238,16 +267,32 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    url = f'http://127.0.0.1:{PORT}'
+    import urllib.request
+    import webbrowser
+
+    srv, port = None, None
+    for cand in [PORT] + [PORT + i for i in range(1, 11)]:
+        try:
+            srv = Server(('127.0.0.1', cand), Handler)
+            port = cand
+            break
+        except OSError:
+            # 端口被占：多半是已经开着一个，直接把它打开，不重复起服务
+            try:
+                urllib.request.urlopen(f'http://127.0.0.1:{cand}/', timeout=1.5).read(64)
+                print('已有实例在运行，直接打开浏览器', flush=True)
+                webbrowser.open(f'http://127.0.0.1:{cand}')
+                sys.exit(0)
+            except Exception:
+                continue
+    if not srv:
+        print('端口 8765~8775 都被占用，起不来')
+        sys.exit(1)
+
+    url = f'http://127.0.0.1:{port}'
     print(f'Arcaea b50 分析器已启动： {url}')
-    print('关闭这个黑窗口就退出（浏览器里刷新页面不会丢历史记录）。')
+    threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
-        import threading
-        import webbrowser
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    except Exception:
+        srv.serve_forever()
+    except KeyboardInterrupt:
         pass
-    try:
-        ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
-    except OSError as e:
-        print(f'端口 {PORT} 被占用：{e}；换个端口：set PORT=8766 后再运行。')
