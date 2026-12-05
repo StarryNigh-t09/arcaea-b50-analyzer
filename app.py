@@ -127,17 +127,20 @@ def _digits(s):
 
 
 def same_person(a, b):
-    """海报上的 ID 是打码的，OCR 每次可能差一两个字符。
-    数字位数一致、且同位置至少 70% 相同，就当成同一个人。"""
+    """海报上的 ID 是打码的（形如 198******80），OCR 常漏位、串位。
+    只比"看得见的那几位"：前面 3 位 + 后面 2 位。
+    位数对不上也照样比，因为 OCR 丢一个数字很常见。"""
     if not a or not b:
         return False
     if a == b:
         return True
     da, db = _digits(a), _digits(b)
-    if not da or len(da) != len(db):
+    if not da or not db:
         return False
-    same = sum(1 for x, y in zip(da, db) if x == y)
-    return same >= max(3, int(round(len(da) * 0.7)))
+    if len(da) >= 5 and len(db) >= 5:
+        return da[:3] == db[:3] and da[-2:] == db[-2:]
+    n = min(len(da), len(db), 3)
+    return da[:n] == db[:n]
 
 
 def topbar(pid, ts, prev, n):
