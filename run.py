@@ -33,8 +33,8 @@ def load_b50(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('image')
-    ap.add_argument('-o', '--out', default=os.path.join(BASE, 'data', 'report.html'))
-    ap.add_argument('--b50-out', default=os.path.join(BASE, 'data', 'b50.json'))
+    ap.add_argument('-o', '--out', default=os.path.join(os.environ.get('ARCAEA_DATA') or os.path.join(BASE, 'data'), 'report.html'))
+    ap.add_argument('--b50-out', default=os.path.join(os.environ.get('ARCAEA_DATA') or os.path.join(BASE, 'data'), 'b50.json'))
     ap.add_argument('--ts', default=None, help='历史记录用的时间戳（补录旧图时用）')
     ap.add_argument('--ptt', type=float, default=None,
                     help='你的真实 PTT（RankHub 缺新曲，海报会偏低）')
