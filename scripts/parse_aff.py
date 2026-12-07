@@ -53,6 +53,49 @@ def parse(path):
     return taps, holds, arcs, timings
 
 
+
+def _weighted_events(taps, holds, arcs, official):
+    """把弧线按「官方物量 - 地面键数」的剩余量摊到它的时长上，返回 [(t_ms, w)]。
+
+    官方物量不是对象计数（anokumene PST 412 个物件 vs 55 条弧线），
+    所以弧线按时长权重参与密度，才不会把 PST/长蛇谱的密度算少一半。
+    """
+    ground = [(t, 1.0) for t, _ in taps] + [(t, 1.0) for t, _ in holds]
+    ground += [(t, 1.0) for a in arcs for t in a['at']]
+    groups = {}
+    for a in arcs:
+        groups.setdefault((a['t0'], a['t1']), a)
+    span = sum(max(0, g['t1'] - g['t0']) for g in groups.values()) / 1000.0
+    rest = max(0.0, float(official) - len(ground)) if official else 0.0
+    ev = list(ground)
+    if span > 0 and rest > 0:
+        w = rest / span  # 每秒弧线的权重
+        step = 50  # ms
+        for g in groups.values():
+            t0, t1 = g['t0'], g['t1']
+            k = int((t1 - t0) / step) + 1
+            if k <= 0:
+                continue
+            ww = w * step / 1000.0
+            for i in range(k):
+                ev.append((t0 + i * step, ww))
+    return sorted(ev)
+
+
+def _wpeak(events, win_ms):
+    import bisect
+    ts = [e[0] for e in events]
+    pref = [0.0]
+    for _, w in events:
+        pref.append(pref[-1] + w)
+    best, best_t = 0.0, 0
+    for i, t in enumerate(ts):
+        j = bisect.bisect_left(ts, t - win_ms)
+        s = pref[i + 1] - pref[j]
+        if s > best:
+            best, best_t = s, t
+    return best, best_t
+
 def peak(times, win_ms):
     if not times:
         return 0.0, 0.0
@@ -188,7 +231,7 @@ def finger(lane_notes, timings, per_t):
         'c_scatter': round(min(1.0, mean_jump / 2.6) * (singles / max(1, len(per_t))), 3),
     }
 
-def features(taps, holds, arcs, timings):
+def features(taps, holds, arcs, timings, official=None):
     tap_t = [t for t, _ in taps]
     hold_t = [t for t, _ in holds]
     arctaps = [t for a in arcs for t in a['at']]
@@ -201,14 +244,24 @@ def features(taps, holds, arcs, timings):
         return None
     t0, t1 = min(hit), max(hit)
     dur = max(0.001, (t1 - t0) / 1000.0)
-    hat = len(hit)
 
-    bins = collections.Counter(int((t - t0) // 8000) for t in hit)
-    vals = [bins[i] / 8.0 for i in range(len(bins))]
+    if official:
+        wev = _weighted_events(taps, holds, arcs, official)
+        bins = collections.Counter()
+        for t, w in wev:
+            bins[int((t - t0) // 8000)] += w
+        vals = [bins[i] / 8.0 for i in range(max(bins) + 1)]
+        peak4, peak4_at = _wpeak(wev, 4000)
+        peak1, _ = _wpeak(wev, 1000)
+        hat = int(official)
+    else:
+        bins = collections.Counter(int((t - t0) // 8000) for t in hit)
+        vals = [bins[i] / 8.0 for i in range(len(bins))]
+        peak4, peak4_at = peak(hit, 4000)
+        peak1, _ = peak(hit, 1000)
+        hat = len(hit)
     mean = sum(vals) / len(vals)
     sd = (sum((v - mean) ** 2 for v in vals) / len(vals)) ** 0.5
-    peak4, peak4_at = peak(hit, 4000)
-    peak1, _ = peak(hit, 1000)
 
     # 同刻多押：宽蛇只算 1 键（groups 已去重），同一时刻起手的多条弧线合起来也只算 1 个键，
     # 否则长蛇谱会被误判成多押谱。地面/天键点/长条照常各算 1。
@@ -286,8 +339,19 @@ def features(taps, holds, arcs, timings):
     }
 
 
+def _official_notes():
+    """(song_id, difficulty) -> 官方物量，用来给弧线定时长权重。"""
+    path = os.path.join(BASE, "data", "charts.json")
+    try:
+        rows = json.load(open(path, encoding='utf-8'))['charts']
+    except Exception:
+        return {}
+    return {(r['song_id'], r['difficulty']): r.get('notes') for r in rows}
+
+
 def main():
     out = {}
+    off = _official_notes()
     for sid in sorted(os.listdir(AFF)):
         d = os.path.join(AFF, sid)
         if not os.path.isdir(d):
@@ -299,7 +363,7 @@ def main():
             diff = DIFF.get(fn[:-4])
             if not diff:
                 continue
-            f = features(*parse(os.path.join(d, fn)))
+            f = features(*parse(os.path.join(d, fn)), official=off.get((sid, diff)))
             if f:
                 per[diff] = f
         if per:
