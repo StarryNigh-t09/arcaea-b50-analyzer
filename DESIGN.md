@@ -175,6 +175,20 @@ est(p) ≤ PTT              （模型认为低于你的平均水准）
 b50 里出现过的曲包 = 已买。网页版可以额外输入包名（或 `data/owned_packs.json`），
 曲包 id → 中文名/英文名都支持模糊匹配。Memory Archive（`single`）永远排除。
 
+## 12.5 方舟补录（`lib/ark.py`，v1.1.0）
+
+RankHub 的曲库里没有 Arknights 联动包（pack id `arknights`，含 Radiant / Speed of Light 等 8 首）
+以及 `renegadeark`，共 9 首 34 张谱。海报不显示它们，算出的 PTT 会偏低。
+
+- 补录数据存 `%LOCALAPPDATA%\ArcaeaB50\ark_scores.json`：`{song_id: {difficulty: {score, clear}}}`。
+- 每条按单曲 ptt 规则换成 `{song_id, difficulty, score, status}`（`clear=false` → Track Lost，没有 0.2 加成），
+  带 `ark: true` 标记并入 `b50['best']`。
+- B50 排序：`analyse(b50, prefer_b50=True)` 用「重算值」作 `overall`；
+  最终 PTT = 海报 PTT + max(0, 补录后 B50 值 − 去掉补录条目重算的 B50 值)，
+  即海报是游戏内真值，只把增量加上去。
+- 入榜判定：`analyse` 排完前 50 后写 `e['in_b50']`，补录表按条目身份读，不按 PTT 数值比（数值会撞车）。
+- 报告多两段：`ark.section()`（每条的单曲 PTT / 状态 / 是否真进 B50）、`ark.final_table()`（补录后的 50 行总表）。
+
 ## 13. 参数总表
 
 | 参数 | 值 | 来源 |
