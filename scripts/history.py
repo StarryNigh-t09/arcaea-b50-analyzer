@@ -9,9 +9,18 @@ import hashlib
 import json
 import os
 import re
+import sys
 
 BASE = os.environ.get('ARCAEA_HOME') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HDIR = os.path.join(BASE, 'data', 'history')
+try:
+    from paths import user_dir                     # 冻结后由 PyInstaller 打进包
+except ImportError:
+    sys.path.insert(0, os.path.join(BASE, 'lib'))
+    from paths import user_dir
+try:
+    HDIR = os.path.join(user_dir(), 'history')
+except Exception:                                   # 极端情况退回程序目录
+    HDIR = os.path.join(BASE, 'data', 'history')
 
 
 def version():
@@ -36,6 +45,18 @@ def path(pid):
     return os.path.join(HDIR, safe(pid) + '.json')
 
 
+def compact(rows):
+    """同一个 PTT 只留最早一条（老数据里可能存着重复点）。"""
+    seen, out = set(), []
+    for r in rows:
+        k = round(float(r.get('ptt') or 0), 3)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(r)
+    return out
+
+
 def load(pid):
     p = path(pid)
     if not os.path.exists(p):
@@ -44,7 +65,7 @@ def load(pid):
         rows = json.load(open(p, encoding='utf-8'))
     except Exception:
         return []
-    return rows if isinstance(rows, list) else []
+    return compact(rows) if isinstance(rows, list) else []
 
 
 def save(pid, rows):
@@ -55,14 +76,14 @@ def save(pid, rows):
 
 
 def add(pid, rec):
-    """追加一条；同一天同 PTT 视为同一张图，覆盖旧的那条。"""
+    """追加一条。同一个 PTT 就是重复：不再记第二条（不管哪天、分数差几个 key）。"""
     rows = load(pid)
     fp = rec.get('fp')
     if fp and any(r.get('fp') == fp for r in rows):
-        return rows          # 同一张海报，已经记过了
-    key = (round(float(rec.get('ptt') or 0), 3), str(rec.get('ts', ''))[:10])
-    rows = [r for r in rows
-            if (round(float(r.get('ptt') or 0), 3), str(r.get('ts', ''))[:10]) != key]
+        return rows
+    p = round(float(rec.get('ptt') or 0), 3)
+    if any(round(float(r.get('ptt') or 0), 3) == p for r in rows):
+        return rows
     rows.append(rec)
     return save(pid, rows)
 
