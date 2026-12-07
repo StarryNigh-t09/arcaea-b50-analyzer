@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import re
+import unicodedata
 import statistics
 import sys
 
@@ -41,7 +42,7 @@ OCR_SONG = {
     'zle': 'azalea', 'azalea': 'azalea',
 }
 DIFFS = ('PST', 'PRS', 'FTR', 'BYD', 'ETR')
-ANCHOR = re.compile(r'^#\s?(\d{1,2})$')
+ANCHOR = re.compile(r'^#\s?(\d{1,2})(?![0-9])')
 
 
 OCR_MAP = None  # 惰性加载，见 best_title
@@ -54,10 +55,25 @@ def _load_ocr_map():
     p = os.path.join(BASE, 'data', 'ocr_title_map.json')
     try:
         with open(p, encoding='utf-8') as fh:
-            return {norm(k): v for k, v in json.load(fh).items()}
+            return {fold(k): v for k, v in json.load(fh).items()}
     except Exception:
         return {}
 
+
+def fold(s):
+    """把「看起来像」的字符折成同一个键：NFKC → 常见形近替换 → 去变音 → 只留字母数字。
+
+    海报里 `〇、`、`O、`、`o,` 在 OCR 眼里是同一个东西；`ö` 和 `o`、`Ø` 和 `O` 同理。
+    只有折过之后，用字体渲染出来的样本键才能和海报上认出来的字样对上。
+    """
+    s = unicodedata.normalize('NFKC', s or '')
+    for a, b in (('〇', 'o'), ('○', 'o'), ('◯', 'o'), ('Ø', 'O'), ('ø', 'o'),
+                 ('ł', 'l'), ('Ł', 'L'), ('ß', 'ss'), ('Æ', 'AE'), ('æ', 'ae')):
+        s = s.replace(a, b)
+    s = unicodedata.normalize('NFKD', s)
+    s = ''.join(c for c in s if not unicodedata.combining(c))
+    s = s.casefold()
+    return ''.join(c for c in s if c.isalnum())
 
 def norm(s):
     s = s.lower().replace('’', "'").replace('·', '.').replace('-', ' ')
@@ -119,6 +135,18 @@ def geometry(boxes, w, h):
     rows = cluster([a[2] for a in anchors], tol=max(8, h * 0.008))
     if len(cols) < 2 or len(rows) < 2:
         return None
+    # 行/列聚类偶尔会多切一两行（同一排徽标基线差几个像素）：合并到最多的 10 行 / 5 列
+    def _merge(vals, keep):
+        vals = sorted(vals)
+        while len(vals) > keep:
+            gaps = [(vals[i + 1] - vals[i], i) for i in range(len(vals) - 1)]
+            _, i = min(gaps)
+            vals[i:i + 2] = [(vals[i] + vals[i + 1]) / 2.0]
+        return vals
+
+    cols = _merge(cols, min(5, len(cols)))
+    rows = _merge(rows, min(10, len(rows)))
+
     dx = [cols[i + 1] - cols[i] for i in range(len(cols) - 1)]
     dy = [rows[i + 1] - rows[i] for i in range(len(rows) - 1)]
     card_w = statistics.median(dx)
@@ -136,6 +164,28 @@ def geometry(boxes, w, h):
             for c in range(len(cols)):
                 known.setdefault((r, c), r * len(cols) + c + 1)
 
+    # 同一个编号被两个格子认领（徽标 OCR 重复）→ 后者换成最小未用编号
+    seen_n = {}
+    for (r, c), n in list(known.items()):
+        if n in seen_n:
+            free = [x for x in range(1, len(rows) * len(cols) + 1) if x not in known.values()]
+            if free:
+                known[(r, c)] = free[0]
+        else:
+            seen_n[n] = (r, c)
+
+    # 兜底：同一格被两个徽标占用时会有空位，按顺序补上没用过的编号
+    used = set(known.values())
+    for r in range(len(rows)):
+        for c in range(len(cols)):
+            if (r, c) in known:
+                continue
+            free = [n for n in range(1, len(rows) * len(cols) + 1) if n not in used]
+            if not free:
+                break
+            known[(r, c)] = free[0]
+            used.add(free[0])
+
     pads_x, pads_y = 0.06 * card_w, 0.10 * card_h
     rects = []
     for (r, c), num in known.items():
@@ -145,29 +195,65 @@ def geometry(boxes, w, h):
     return rects, min(rows)
 
 
+def ocr_card(img, rc, zoom=2.0):
+    """把整张卡片放大再 OCR 一遍：给「几乎没读到字」的卡片兜底。"""
+    x, y, w, h = rc
+    x, y = max(0, int(x)), max(0, int(y))
+    crop = img[y:y + int(h), x:x + int(w)]
+    if crop.size == 0:
+        return []
+    big = cv2.resize(crop, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    res, _ = RapidOCR()(big)
+    out = []
+    for box, txt, conf in res or []:
+        t = (txt or '').strip()
+        if t:
+            out.append({'x': x + sum(p[0] for p in box) / 4.0 / zoom,
+                        'y': y + sum(p[1] for p in box) / 4.0 / zoom,
+                        't': t, 'c': float(conf)})
+    return out
+
+
 def cells_from_anchors(boxes, rects):
-    """按矩形归属；越界一点的用矩形距离兜底。"""
+    """把文字框分给卡片：以「#NN」徽标为左上角，文本在它右下方的卡内。
+
+    不能按「文本中心落在哪个矩形」判断：卡片右边缘的文字会被算给右邻，
+    竖排标题又会掉到上一行，之前的 #16/#22 串行就是这么来的。
+    """
+    if not rects:
+        return {}
+    cw = statistics.median([r[3] - r[1] for r in rects])
+    ch = statistics.median([r[4] - r[2] for r in rects])
+    anchors = [(r[0], r[1], r[2]) for r in rects]
     cells = {}
     for b in boxes:
-        hit = None
+        best = None
+        for num, ax, ay in anchors:
+            dx, dy = b['x'] - ax, b['y'] - ay
+            if -0.45 * cw <= dx <= 0.98 * cw and -0.10 * ch <= dy <= 1.05 * ch:
+                cost = dy + 0.15 * abs(dx)          # 取「左上方最近的徽标」
+                if best is None or cost < best[0]:
+                    best = (cost, num)
+        if best:
+            cells.setdefault(best[1], []).append(b)
+            continue
+        # 兜底：贴得最近的徽标
+        num, _, _ = min(anchors, key=lambda a: abs(b['x'] - a[1]) + abs(b['y'] - a[2]))
+        near = min(abs(b['x'] - a[1]) + abs(b['y'] - a[2]) for a in anchors)
+        if near < 0.8 * cw:
+            cells.setdefault(num, []).append(b)
+    return cells
+
+
+def cells_by_rect(boxes, rects):
+    """旧口径：文本中心落在哪个矩形就归谁。用来补标题——竖排/花体标题
+    在徽标口径里可能被上一行抢走，这里再兜一遍。"""
+    cells = {}
+    for b in boxes:
         for num, x0, y0, x1, y1 in rects:
             if x0 <= b['x'] < x1 and y0 <= b['y'] < y1:
-                hit = num
+                cells.setdefault(num, []).append(b)
                 break
-        if hit is None:
-            best, bd = None, None
-            for num, x0, y0, x1, y1 in rects:
-                dx = max(x0 - b['x'], 0, b['x'] - x1)
-                dy = max(y0 - b['y'], 0, b['y'] - y1)
-                d = dx + dy
-                if bd is None or d < bd:
-                    best, bd = num, d
-            if best is None or bd > 0.35 * (rects[0][3] - rects[0][1]):
-                continue
-            hit = best
-        cells.setdefault(hit, []).append(b)
-    for k in cells:
-        cells[k].sort(key=lambda b: (round(b['y'], 1), round(b['x'], 1)))
     return cells
 
 
@@ -227,13 +313,24 @@ def best_title(profiles, lines, allowed=None):
     by_id = {}
     for p in pool:
         by_id.setdefault(p.get('song_id'), p)
+    # 展开：行首徽标（#09 / #o9）常粘在标题上，拆出来再试
+    exp = []
+    for ln in lines:
+        exp.append(ln)
+        s2 = re.sub(r'^#?\s?[0-9oOlI]{1,3}\s*[·:,.、]?\s*', '', ln).strip()
+        if s2 and s2 != ln:
+            exp.append(s2)
+        for tok in re.split(r'\s+', ln):
+            if len(tok) >= 2 and tok not in exp:
+                exp.append(tok)
+    lines = exp
     for ln in lines:
         sid = OCR_SONG.get(ln.lower().strip()) or OCR_SONG.get(norm(ln))
         if sid and sid in by_id:
             return by_id[sid], 0.99
     # 先查 OCR 校准表：渲染同一字体的样本能对上的，基本就是它
     for ln in lines:
-        cands = OCR_MAP.get(norm(ln))
+        cands = OCR_MAP.get(fold(ln)) or OCR_MAP.get(norm(ln))
         if not cands:
             continue
         if len(cands) == 1 and cands[0] in by_id:
@@ -306,17 +403,98 @@ def _player_id(boxes, first_row_y):
     所以先按行合并再匹配。"""
     import re as _re
     head = [b for b in boxes if b['y'] < first_row_y]
-    rows = {}
-    for b in head:
-        key = round(b['y'] / 14.0)
-        rows.setdefault(key, []).append(b)
     pat = _re.compile(r'\d{3}\*{3,}\d{2,3}')
-    for key in sorted(rows):
-        line = ''.join(x['t'] for x in sorted(rows[key], key=lambda z: z['x'])).replace(' ', '')
+    # 同一行的框高度会差几个像素（`198` / `******` / `80` 是三段），用聚类而不是取整
+    ys = sorted({round(b['y'], 1) for b in head})
+    lines = []
+    for grp in cluster(ys, 26):
+        row = [b for b in head if abs(b['y'] - grp) <= 26 and re.fullmatch(r'[\d*]+', b['t'].strip())]
+        line = ''.join(x['t'] for x in sorted(row, key=lambda z: z['x'])).replace(' ', '')
+        if line:
+            lines.append(line)
+    for line in lines:
         m = pat.search(line)
         if m:
             return m.group(0)
+    whole = ''.join(b['t'] for b in sorted(head, key=lambda z: (z['y'], z['x']))).replace(' ', '')
+    m = pat.search(whole)
+    return m.group(0) if m else ''
+
+
+def title_from_region(img, rc, tries=None):
+    """曲名 OCR 兜底：几种窗口/增强各试一遍，取第一段像曲名的文字。
+
+    白字压在亮色曲绘上时，整图 OCR 会整段漏掉；放大 + CLAHE 往往能救回来。
+    """
+    x, y, w, h = rc
+    if tries is None:
+        tries = [(0.02, 0.02, 0.96, 0.11), (0.10, 0.04, 0.86, 0.11),
+                 (0.28, 0.03, 0.68, 0.10)]
+    for fx, fy, fw, fh in tries:
+        x0, y0 = int(x + w * fx), int(y + h * fy)
+        x1, y1 = int(x + w * (fx + fw)), int(y + h * (fy + fh))
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(img.shape[1], x1), min(img.shape[0], y1)
+        if x1 - x0 < 20 or y1 - y0 < 10:
+            continue
+        crop = img[y0:y1, x0:x1]
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        gray = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(gray)
+        big = cv2.resize(gray, None, fx=3.0, fy=3.0, interpolation=cv2.INTER_CUBIC)
+        res, _ = RapidOCR()(cv2.cvtColor(big, cv2.COLOR_GRAY2BGR))
+        for _b, t, _c in (res or []):
+            t = (t or '').strip()
+            if not t:
+                continue
+            if re.search(r'(PST|PRS|FTR|BYD|ETR)\s*[-·.]?\s*\d+\.\d', t, re.I):
+                continue
+            if re.search(r'\d+\s*\+\s*\d+', t) or 'PTT' in t.upper():
+                continue
+            global OCR_MAP
+            if OCR_MAP is None:
+                OCR_MAP = _load_ocr_map()
+            # 行首常粘着卡片编号（`#09o、`），按「去编号」的几种切法各试一次
+            cands = [t]
+            if re.match(r'^#?\s?\d{1,2}\D', t):
+                cands.append(re.sub(r'^#?\s?\d{1,2}', '', t).strip())
+            for c in cands:
+                if not c or re.fullmatch(r'#?\d{1,2}', c):
+                    continue
+                if OCR_MAP.get(fold(c)):
+                    return c
+                if len(c) >= 3 and re.search(r'[A-Za-z\u3040-\u30ff\u4e00-\u9fff]', c):
+                    return c
+    # 最后一招：不做灰度/CLAHE，直接彩色放大再 OCR（符号型标题常靠这个救回）
+    for fx, fy, fw, fh in ((0.02, 0.01, 0.80, 0.15), (0.02, 0.02, 0.96, 0.11)):
+        x0, y0 = max(0, int(x + w * fx)), max(0, int(y + h * fy))
+        x1, y1 = min(img.shape[1], int(x + w * (fx + fw))), min(img.shape[0], int(y + h * (fy + fh)))
+        if x1 - x0 < 20 or y1 - y0 < 10:
+            continue
+        crop = cv2.resize(img[y0:y1, x0:x1], None, fx=3.5, fy=3.5, interpolation=cv2.INTER_CUBIC)
+        res, _ = RapidOCR()(crop)
+        for _b, t, _c in (res or []):
+            t = (t or '').strip()
+            if not t:
+                continue
+            for c in (t, re.sub(r'^#?\s?\d{1,2}', '', t).strip()):
+                if not c or re.fullmatch(r'#?\d{1,2}', c):
+                    continue
+                if OCR_MAP.get(fold(c)):
+                    return c
     return ''
+
+
+def ocr_region(img, x, y, w, h, zoom=2.0):
+    """裁一小块放大再 OCR。用于整图 OCR 漏掉曲名的情况（白字压在亮色曲绘上最常漏）。"""
+    H, W = img.shape[:2]
+    x0, y0 = max(0, int(x)), max(0, int(y))
+    x1, y1 = min(W, int(x + w)), min(H, int(y + h))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return []
+    crop = img[y0:y1, x0:x1]
+    crop = cv2.resize(crop, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    res, _ = RapidOCR()(crop)
+    return [t.strip() for _b, t, _c in (res or []) if (t or '').strip()]
 
 
 def parse_image(path):
@@ -330,9 +508,27 @@ def parse_image(path):
     if geo:
         rects, first_row = geo
         cells = cells_from_anchors(boxes, rects)
+        for num, arr in cells_by_rect(boxes, rects).items():
+            have = {(round(b['x']), round(b['y']), b['t']) for b in cells.get(num, [])}
+            for b in arr:
+                if (round(b['x']), round(b['y']), b['t']) not in have:
+                    cells.setdefault(num, []).append(b)
     else:
         cells = cells_legacy(boxes, w, h)
         first_row = 450 * h / 2349.0
+    if geo:
+        rmap = {r[0]: r for r in rects}
+        for num in sorted(cells):
+            if len([b for b in cells[num] if b['c'] > 0.3]) >= 4:
+                continue
+            r0 = rmap.get(num)
+            if not r0:
+                continue
+            rc = (r0[1], r0[2], r0[3] - r0[1], r0[4] - r0[2])
+            have = {(b['t'], round(b['y'])) for b in cells[num]}
+            for b in ocr_card(img, rc):
+                if (b['t'], round(b['y'])) not in have:
+                    cells[num].append(b)
     potential = _potential(boxes, first_row)
     profiles = load_extra(load_profiles())
 
@@ -362,15 +558,43 @@ def parse_image(path):
             if v and 6 <= len(str(v)) <= 8:
                 cands.append(v)
                 continue
-            if re.match(r'^#?\d{1,2}$', s):
+            if re.fullmatch(r'#\s?\d{1,2}', s):
                 continue
             if len(s) >= 2 and re.search(r'[A-Za-z\u3040-\u30ff\u4e00-\u9fff]', s) \
                     and s.strip().upper() not in ('SCORE', 'FULL RECALL', 'FULLRECALL', 'PTT'):
                 title_lines.append(s)
 
+        if not title_lines and geo:
+            # geometry 给的是 (编号, x1, y1, x2, y2)，且顺序不一定等于编号
+            rmap = {r[0]: r for r in rects}
+            r0 = rmap.get(idx)
+            rc = (r0[1], r0[2], r0[3] - r0[1], r0[4] - r0[2]) if r0 else None
+            if rc:
+                extra = ocr_region(img, rc[0] + rc[2] * 0.02, rc[1] + rc[3] * 0.01,
+                                   rc[2] * 0.80, rc[3] * 0.15)
+                for t in extra:
+                    if re.match(r'^#?\d{1,2}$', t):
+                        continue
+                    if re.search(r'(PST|PRS|FTR|BYD|ETR)\s*[-·.]?\s*\d+\.\d', t, re.I):
+                        continue
+                    if re.search(r'\d+\s*\+\s*\d+', t) or 'PTT' in t.upper():
+                        continue
+                    if len(t) >= 2:
+                        title_lines.append(t)
+                        texts.append(t)
+                if not title_lines:
+                    t2 = title_from_region(img, rc)
+                    if t2:
+                        title_lines.append(t2)
+                        texts.append(t2)
+
         joined = ' '.join(texts).upper().replace(' ', '')
         status = 'PM' if ('FULLRECALL' in joined or 'PM' in joined) else \
                  ('FR' if 'FULL' in joined else 'TC')
+
+        # 行首粘上卡片编号（`#09o、`）时先剥掉，否则会把带编号的整串当曲名
+        title_lines = [re.sub(r'^#\s?\d{1,2}\s*', '', t) for t in title_lines]
+        title_lines = [t for t in title_lines if t]
 
         pool = profiles
         if diff:
