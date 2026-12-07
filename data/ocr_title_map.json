@@ -5,11 +5,14 @@
 "+1(unknown)-number": [
 "+1(UNKNOWN)-NUMBER"
 ],
-"..000": [
+"......已至。": [
 "......已至。"
 ],
-"0.": [
+"0": [
 "〇、"
+],
+"000": [
+"......已至。"
 ],
 "000立00": [
 " ͟͝͞Ⅱ́̕ "
@@ -17,8 +20,20 @@
 "10pt8ion": [
 "10pt8ion"
 ],
+"1f": [
+"1F√"
+],
+"1f1e33": [
+"#1f1e33"
+],
 "1fv": [
 "1F√"
+],
+"1f√": [
+"1F√"
+],
+"1unknownnumber": [
+"+1(UNKNOWN)-NUMBER"
 ],
 "3rdavenue": [
 "3rd Avenue"
@@ -27,6 +42,9 @@
 "7thSense"
 ],
 "8-em": [
+"8-EM"
+],
+"8em": [
 "8-EM"
 ],
 "99glooms": [
@@ -50,13 +68,22 @@
 "aethercrest:astral": [
 "Aether Crest: Astral"
 ],
+"aethercrestastral": [
+"Aether Crest: Astral"
+],
 "ai[ue]oon": [
 "AI[UE]OON"
 ],
 "aidrew": [
 "Ai Drew"
 ],
+"aiueoon": [
+"AI[UE]OON"
+],
 "aleph-0": [
+"Aleph-0"
+],
+"aleph0": [
 "Aleph-0"
 ],
 "alexandrite": [
@@ -68,13 +95,25 @@
 "alicealamode": [
 "Alice à la mode"
 ],
+"alicessuitcase": [
+"Alice's Suitcase"
+],
+"aliceàlamode": [
+"Alice à la mode"
+],
 "alive": [
 "ALIVE"
 ],
 "alone&lorn": [
 "Alone & Lorn"
 ],
+"alonelorn": [
+"Alone & Lorn"
+],
 "altair(feat.*spila*)": [
+"Altair (feat. *spiLa*)"
+],
+"altairfeatspila": [
 "Altair (feat. *spiLa*)"
 ],
 "altale": [
@@ -91,6 +130,9 @@
 ],
 "altersist": [
 "Altersist"
+],
+"amazingmightyyyy": [
+"AMAZING MIGHTYYYY!!!!"
 ],
 "amazingmightyyyy!!!!": [
 "AMAZING MIGHTYYYY!!!!"
@@ -110,6 +152,9 @@
 "angel'sboundary": [
 "Angel's Boundary"
 ],
+"angelsboundary": [
+"Angel's Boundary"
+],
 "anokumene": [
 "Anökumene"
 ],
@@ -118,6 +163,9 @@
 ],
 "antithese": [
 "Antithese"
+],
+"anökumene": [
+"Anökumene"
 ],
 "aprilshowers": [
 "April showers"
@@ -141,6 +189,9 @@
 "Ashen 6oundary"
 ],
 "astral.exe": [
+"astral.exe"
+],
+"astralexe": [
 "astral.exe"
 ],
 "astralquantization": [
@@ -167,7 +218,7 @@
 "avantraze": [
 "Avant Raze"
 ],
-"avril-flickaikrans-": [
+"avrilflickaikrans": [
 "Ävril -Flicka i krans-"
 ],
 "awakeninruins": [
@@ -205,6 +256,12 @@
 ],
 "battleno.1": [
 "BATTLE NO.1"
+],
+"battleno1": [
+"BATTLE NO.1"
+],
+"bbkkbkk": [
+"B.B.K.K.B.K.K."
 ],
 "beautifuldreamer": [
 "Beautiful Dreamer"
@@ -257,6 +314,9 @@
 "bookmaker(2dversion)": [
 "Bookmaker (2D Version)"
 ],
+"bookmaker2dversion": [
+"Bookmaker (2D Version)"
+],
 "brandnewworld": [
 "Brand new world"
 ],
@@ -266,10 +326,16 @@
 "break!break!break!": [
 "BREaK! BREaK! BREaK!"
 ],
+"breakbreakbreak": [
+"BREaK! BREaK! BREaK!"
+],
 "buchigireberserker": [
 "BUCHiGiRE Berserker"
 ],
 "bulletwaitingforme(jameslandinoremix)": [
+"Bullet Waiting for Me (James Landino remix)"
+],
+"bulletwaitingformejameslandinoremix": [
 "Bullet Waiting for Me (James Landino remix)"
 ],
 "c.s.q.n.": [
@@ -281,16 +347,25 @@
 "callmynamefeat.yukacco": [
 "Call My Name feat. Yukacco"
 ],
-"canfriendyouonbassbook?lol": [
+"callmynamefeatyukacco": [
+"Call My Name feat. Yukacco"
+],
+"canfriendyouonbassbooklol": [
 "Can I Friend You on Bassbook? Lol"
 ],
 "canifriendyouonbassbook?lol": [
+"Can I Friend You on Bassbook? Lol"
+],
+"canifriendyouonbassbooklol": [
 "Can I Friend You on Bassbook? Lol"
 ],
 "capella": [
 "Capella"
 ],
 "carmine:scythe": [
+"carmine:scythe"
+],
+"carminescythe": [
 "carmine:scythe"
 ],
 "cataclysmcry": [
@@ -323,6 +398,9 @@
 "chronostasis": [
 "Chronostasis"
 ],
+"châteaudecartes": [
+"Château de cartes"
+],
 "climax": [
 "Climax"
 ],
@@ -335,13 +413,22 @@
 "cocoro*cosmetic": [
 "cocoro*cosmetic"
 ],
+"cocorocosmetic": [
+"cocoro*cosmetic"
+],
 "code:oblivion": [
+"Code: Oblivion"
+],
+"codeoblivion": [
 "Code: Oblivion"
 ],
 "conflict": [
 "conflict"
 ],
 "corps-sans-organes": [
+"corps-sans-organes"
+],
+"corpssansorganes": [
 "corps-sans-organes"
 ],
 "corruption": [
@@ -362,16 +449,22 @@
 "crimsonthrone": [
 "Crimson Throne"
 ],
-"cross+over": [
+"crossover": [
 "CROSS†OVER"
 ],
-"cross+soul": [
+"crosssoul": [
 "CROSS†SOUL"
 ],
 "crosstover": [
 "CROSS†OVER"
 ],
 "crosstsoul": [
+"CROSS†SOUL"
+],
+"cross†over": [
+"CROSS†OVER"
+],
+"cross†soul": [
 "CROSS†SOUL"
 ],
 "cryofviyella": [
@@ -382,6 +475,9 @@
 ],
 "crystalgravity": [
 "Crystal Gravity"
+],
+"csqn": [
+"c.s.q.n."
 ],
 "cyaegha": [
 "Cyaegha"
@@ -398,7 +494,13 @@
 "da'at-thefirstseekerofsouls-": [
 "DA'AT -The First Seeker of Souls-"
 ],
+"daatthefirstseekerofsouls": [
+"DA'AT -The First Seeker of Souls-"
+],
 "dancin'onacat'spaw": [
+"Dancin' on a Cat's Paw"
+],
+"dancinonacatspaw": [
 "Dancin' on a Cat's Paw"
 ],
 "dandelion": [
@@ -406,6 +508,9 @@
 ],
 "dantalion": [
 "Dantalion"
+],
+"dataerr0r": [
+"DataErr0r"
 ],
 "dataerror": [
 "DataErr0r"
@@ -428,14 +533,23 @@
 "dematerialized": [
 "Dematerialized"
 ],
+"dementafterlegend": [
+"Dement ~after legend~"
+],
 "dement~afterlegend~": [
 "Dement ~after legend~"
 ],
 "desertrealm": [
 "Desertrealm"
 ],
+"designant": [
+"Designant."
+],
 "designant.": [
 "Designant."
+],
+"desive": [
+"Désive"
 ],
 "devillicsphere": [
 "Devillic Sphere"
@@ -470,7 +584,16 @@
 "don'tfightthemusic": [
 "Don't Fight The Music"
 ],
+"dontdie": [
+"Don't Die"
+],
+"dontfightthemusic": [
+"Don't Fight The Music"
+],
 "dottodotfeat.shully": [
+"Dot to Dot feat. shully"
+],
+"dottodotfeatshully": [
 "Dot to Dot feat. shully"
 ],
 "dreadarea": [
@@ -483,6 +606,9 @@
 "Dream goes on"
 ],
 "dreamin'attraction!!": [
+"Dreamin' Attraction!!"
+],
+"dreaminattraction": [
 "Dreamin' Attraction!!"
 ],
 "drg": [
@@ -504,6 +630,9 @@
 "DX Choseinou Full Metal Shojo"
 ],
 "dynitikos": [
+"Dynitikós"
+],
+"dynitikós": [
 "Dynitikós"
 ],
 "désive": [
@@ -560,6 +689,9 @@
 "evoltex(poppi'nmix)": [
 "Evoltex (poppi'n mix)"
 ],
+"evoltexpoppinmix": [
+"Evoltex (poppi'n mix)"
+],
 "extradimensionalcosmicphenomenon": [
 "Extradimensional Cosmic Phenomenon"
 ],
@@ -570,6 +702,9 @@
 "Fading Sky"
 ],
 "faintlight(arcaeaedit)": [
+"Faint Light (Arcaea Edit)"
+],
+"faintlightarcaeaedit": [
 "Faint Light (Arcaea Edit)"
 ],
 "fairytale": [
@@ -593,6 +728,9 @@
 "feelssorightfeat.renko": [
 "Feels So Right feat. Renko"
 ],
+"feelssorightfeatrenko": [
+"Feels So Right feat. Renko"
+],
 "felis": [
 "Felis"
 ],
@@ -601,6 +739,9 @@
 ],
 "filament": [
 "Filament"
+],
+"finalstep": [
+"Final Step!"
 ],
 "finalstep!": [
 "Final Step!"
@@ -635,6 +776,9 @@
 "furete-mitai": [
 "FURETE-MITAI"
 ],
+"furetemitai": [
+"FURETE-MITAI"
+],
 "galacticlove": [
 "Galactic Love"
 ],
@@ -645,6 +789,9 @@
 "Garakuta Doll Play"
 ],
 "gekka(shortversion)": [
+"Gekka (Short Version)"
+],
+"gekkashortversion": [
 "Gekka (Short Version)"
 ],
 "genesis": [
@@ -658,6 +805,9 @@
 ],
 "gensounosatellite": [
 "Gensou no Satellite"
+],
+"gimmecaramelpopcorn": [
+"Gimme Caramel Popcorn!"
 ],
 "gimmecaramelpopcorn!": [
 "Gimme Caramel Popcorn!"
@@ -683,16 +833,25 @@
 "god-ish": [
 "God-ish"
 ],
+"godish": [
+"God-ish"
+],
 "goldenslaughterer": [
 "goldenslaughterer"
 ],
 "goodbye,merry-go-round.": [
 "Good bye, Merry-Go-Round."
 ],
+"goodbyemerrygoround": [
+"Good bye, Merry-Go-Round."
+],
 "goodrage": [
 "GOODRAGE"
 ],
 "goodtek(arcaeaedit)": [
+"GOODTEK (Arcaea Edit)"
+],
+"goodtekarcaeaedit": [
 "GOODTEK (Arcaea Edit)"
 ],
 "gothiveofra": [
@@ -715,6 +874,9 @@
 ],
 "hallofmirrors": [
 "Hall of Mirrors"
+],
+"harutopiautopiaofspring": [
+"Harutopia ~Utopia of Spring~"
 ],
 "harutopia~utopiaofspring~": [
 "Harutopia ~Utopia of Spring~"
@@ -752,6 +914,9 @@
 "hiirogekka,kyoushounozetsu(nayuta2017ver.)": [
 "Hiiro Gekka, Kyoushou no Zetsu (nayuta 2017 ver.)"
 ],
+"hiirogekkakyoushounozetsunayuta2017ver": [
+"Hiiro Gekka, Kyoushou no Zetsu (nayuta 2017 ver.)"
+],
 "hikari": [
 "Hikari"
 ],
@@ -765,6 +930,9 @@
 "HIVEMIND"
 ],
 "hybris(theonewhoshattered)": [
+"Hybris (The one who shattered)"
+],
+"hybristheonewhoshattered": [
 "Hybris (The one who shattered)"
 ],
 "hypervision": [
@@ -788,6 +956,9 @@
 "ignotusafterburn": [
 "Ignotus Afterburn"
 ],
+"ii": [
+" ͟͝͞Ⅱ́̕ "
+],
 "ikazuchi": [
 "Ikazuchi"
 ],
@@ -803,6 +974,9 @@
 "incarnator": [
 "INCARNATOR₀₀"
 ],
+"incarnator00": [
+"INCARNATOR₀₀"
+],
 "incarnatoro0": [
 "INCARNATOR₀₀"
 ],
@@ -815,11 +989,17 @@
 "infinitedimension": [
 "INFINITE DIMENSION"
 ],
+"infinitestrife": [
+"Infinite Strife,"
+],
 "infinitestrife,": [
 "Infinite Strife,"
 ],
 "infinityheaven": [
 "Infinity Heaven"
+],
+"init": [
+"init()"
 ],
 "init()": [
 "init()"
@@ -831,6 +1011,9 @@
 "init()"
 ],
 "inkar-usi": [
+"inkar-usi"
+],
+"inkarusi": [
 "inkar-usi"
 ],
 "innocence": [
@@ -850,6 +1033,9 @@
 ],
 "ionostream": [
 "IONOSTREAM"
+],
+"ivehearditsaid": [
+"I've heard it said"
 ],
 "iwantyou": [
 "I want You"
@@ -875,7 +1061,7 @@
 "kanbudetomattesugutokeru": [
 "Kanbu de Tomatte Sugu Tokeru"
 ],
-"kanjounomatenrouarr.demetori": [
+"kanjounomatenrouarrdemetori": [
 "Kanjou no Matenrou ～Arr.Demetori"
 ],
 "kanjounomatenrou~arr.demetori": [
@@ -902,6 +1088,12 @@
 "lapis": [
 "Lapis"
 ],
+"laqrymaofthewasteland": [
+"La'qryma of the Wasteland"
+],
+"laschen": [
+"Löschen"
+],
 "last": [
 "Last"
 ],
@@ -910,6 +1102,9 @@
 ],
 "lastendconductor": [
 "lastendconductor"
+],
+"lasteternity": [
+"Last | Eternity"
 ],
 "lastgoodbye": [
 "Last Goodbye"
@@ -925,6 +1120,9 @@
 ],
 "last|eternity": [
 "Last | Eternity"
+],
+"last|moment": [
+"Last | Moment"
 ],
 "lavie": [
 "Lavie"
@@ -947,7 +1145,13 @@
 "lethalvoltage": [
 "Lethal Voltage"
 ],
+"letsrockarcaeamix": [
+"Let's Rock (Arcaea mix)"
+],
 "letyoudive!(nitrormx)": [
+"Let you DIVE! (nitro rmx)"
+],
+"letyoudivenitrormx": [
 "Let you DIVE! (nitro rmx)"
 ],
 "liar": [
@@ -980,6 +1184,9 @@
 "livhtmyway": [
 "LIVHT MY WΔY"
 ],
+"livhtmywδy": [
+"LIVHT MY WΔY"
+],
 "logos": [
 "Logos"
 ],
@@ -995,6 +1202,9 @@
 "lostemotionfeat.nomico": [
 "Lost Emotion feat. nomico"
 ],
+"lostemotionfeatnomico": [
+"Lost Emotion feat. nomico"
+],
 "lostintheabyss": [
 "Lost in the Abyss"
 ],
@@ -1002,6 +1212,9 @@
 "Loveless Dress"
 ],
 "loveme,loveme,loveme": [
+"Love me, Love me, Love me"
+],
+"lovemelovemeloveme": [
 "Love me, Love me, Love me"
 ],
 "lucidtraveler": [
@@ -1016,10 +1229,13 @@
 "lunarorbit-believeintheespebranchroad-": [
 "LunarOrbit -believe in the Espebranch road-"
 ],
+"lunarorbitbelieveintheespebranchroad": [
+"LunarOrbit -believe in the Espebranch road-"
+],
 "lunarossa": [
 "Luna Rossa"
 ],
-"läschen": [
+"löschen": [
 "Löschen"
 ],
 "macrocosmicmodulation": [
@@ -1037,10 +1253,13 @@
 "manicjeer": [
 "Manic Jeer"
 ],
-"mantis(arcaeauitra-bloodrushvip)": [
+"mantis(arcaeaultra-bloodrushvip)": [
 "MANTIS (Arcaea Ultra-Bloodrush VIP)"
 ],
-"mantis(arcaeaultra-bloodrushvip)": [
+"mantisarcaeauitrabloodrushvip": [
+"MANTIS (Arcaea Ultra-Bloodrush VIP)"
+],
+"mantisarcaeaultrabloodrushvip": [
 "MANTIS (Arcaea Ultra-Bloodrush VIP)"
 ],
 "marenyx": [
@@ -1055,6 +1274,9 @@
 "mazeno.9": [
 "Maze No.9"
 ],
+"mazeno9": [
+"Maze No.9"
+],
 "mazymetroplex": [
 "Mazy Metroplex"
 ],
@@ -1067,13 +1289,19 @@
 "megalovania(camelliaremix)": [
 "MEGALOVANIA (Camellia Remix)"
 ],
+"megalovaniacamelliaremix": [
+"MEGALOVANIA (Camellia Remix)"
+],
 "meltyrhapsody": [
 "Melty Rhapsody"
 ],
-"memoryfactory.izh": [
+"memoryfactory.lzh": [
 "memoryfactory.lzh"
 ],
-"memoryfactory.lzh": [
+"memoryfactoryizh": [
+"memoryfactory.lzh"
+],
+"memoryfactorylzh": [
 "memoryfactory.lzh"
 ],
 "memoryforest": [
@@ -1088,6 +1316,9 @@
 "metallicpunisher": [
 "Metallic Punisher"
 ],
+"metamysteria": [
+"Meta-Mysteria"
+],
 "miles": [
 "Miles"
 ],
@@ -1097,10 +1328,19 @@
 "mirror-kamomesanoremix": [
 "MIRROR - kamome sano remix"
 ],
+"mirrorkamomesanoremix": [
+"MIRROR - kamome sano remix"
+],
 "mirzam": [
 "Mirzam"
 ],
-"misdeed-labontédedieueti'originedumal-": [
+"misdeed-labontédedieuetl'originedumal-": [
+"Misdeed -la bonté de Dieu et l'origine du mal-"
+],
+"misdeedlabontededieuetioriginedumal": [
+"Misdeed -la bonté de Dieu et l'origine du mal-"
+],
+"misdeedlabontededieuetloriginedumal": [
 "Misdeed -la bonté de Dieu et l'origine du mal-"
 ],
 "missyou": [
@@ -1126,6 +1366,9 @@
 ],
 "mvurbd": [
 "MVURBD"
+],
+"mylifeisminealone": [
+"My life is mine alone!"
 ],
 "mylifeisminealone!": [
 "My life is mine alone!"
@@ -1166,6 +1409,15 @@
 "nullapophenia": [
 "NULL APOPHENIA"
 ],
+"nέοκόsmo": [
+"nέο κόsmo"
+],
+"nεοκοsmo": [
+"nέο κόsmo"
+],
+"o": [
+"〇、"
+],
 "oayzzeia": [
 "ΟΔΥΣΣΕΙΑ"
 ],
@@ -1187,6 +1439,9 @@
 "onandon!!feat.jenga": [
 "On And On!! feat. Jenga"
 ],
+"onandonfeatjenga": [
+"On And On!! feat. Jenga"
+],
 "onelastdrive": [
 "One Last Drive"
 ],
@@ -1199,10 +1454,16 @@
 "oracle": [
 "Oracle"
 ],
+"oshamascramble": [
+"Oshama Scramble!"
+],
 "oshamascramble!": [
 "Oshama Scramble!"
 ],
 "ouroboros-twinstrokeoftheend-": [
+"ouroboros -twin stroke of the end-"
+],
+"ouroborostwinstrokeoftheend": [
 "ouroboros -twin stroke of the end-"
 ],
 "ouverture": [
@@ -1210,6 +1471,9 @@
 ],
 "ouvertüre": [
 "Ouvertüre"
+],
+"overdead": [
+"overdead."
 ],
 "overdead.": [
 "overdead."
@@ -1250,16 +1514,22 @@
 "pico-pico-translation!": [
 "PICO-Pico-Translation!"
 ],
+"picopicotranslation": [
+"PICO-Pico-Translation!"
+],
 "placebobattler": [
+"Placebo♥Battler"
+],
+"placebo♥battler": [
 "Placebo♥Battler"
 ],
 "pragmatism": [
 "PRAGMATISM"
 ],
-"pragmatism-resurrection": [
+"pragmatism-resurrection-": [
 "PRAGMATISM -RESURRECTION-"
 ],
-"pragmatism-resurrection-": [
+"pragmatismresurrection": [
 "PRAGMATISM -RESURRECTION-"
 ],
 "prayer": [
@@ -1295,6 +1565,9 @@
 "qualia-ideaesthesia-": [
 "qualia -ideaesthesia-"
 ],
+"qualiaideaesthesia": [
+"qualia -ideaesthesia-"
+],
 "quon": [
 "Quon"
 ],
@@ -1311,6 +1584,9 @@
 "Ran"
 ],
 "raven'spride": [
+"Raven's Pride"
+],
+"ravenspride": [
 "Raven's Pride"
 ],
 "raysofremnant": [
@@ -1341,6 +1617,9 @@
 "Relentless"
 ],
 "remindthesouls(shortversion)": [
+"Remind the Souls (Short Version)"
+],
+"remindthesoulsshortversion": [
 "Remind the Souls (Short Version)"
 ],
 "renegade": [
@@ -1379,6 +1658,9 @@
 "sacrificefeat.ayame": [
 "SACRIFICE feat. ayame"
 ],
+"sacrificefeatayame": [
+"SACRIFICE feat. ayame"
+],
 "saikyostronger": [
 "SAIKYO STRONGER"
 ],
@@ -1409,8 +1691,14 @@
 "schrago(uchinatime)": [
 "Schra Go (Uchina Time)"
 ],
+"schragouchinatime": [
+"Schra Go (Uchina Time)"
+],
 "seclusion": [
 "Seclusion"
+],
+"seethelights": [
+"See the Lights!"
 ],
 "seethelights!": [
 "See the Lights!"
@@ -1427,6 +1715,12 @@
 "sheriruth(laurremix)": [
 "Sheriruth (Laur Remix)"
 ],
+"sheriruthlaurremix": [
+"Sheriruth (Laur Remix)"
+],
+"shinchokudoudesuka": [
+"Shinchoku Doudesuka?"
+],
 "shinchokudoudesuka?": [
 "Shinchoku Doudesuka?"
 ],
@@ -1436,10 +1730,10 @@
 "signal": [
 "Signal"
 ],
-"signof\"10.5km": [
+"signof\"10.5km\"": [
 "Sign of \"10.5km\""
 ],
-"signof\"10.5km\"": [
+"signof105km": [
 "Sign of \"10.5km\""
 ],
 "silentrush": [
@@ -1466,6 +1760,9 @@
 "somniomancer[nullset]": [
 "Somniomancer [null set]"
 ],
+"somniomancernullset": [
+"Somniomancer [null set]"
+],
 "soundwitch": [
 "SOUNDWiTCH"
 ],
@@ -1484,10 +1781,16 @@
 "spiderdance": [
 "Spider Dance"
 ],
+"spidersthread": [
+"Spider's Thread"
+],
 "spiritofthedauntless": [
 "Spirit of the Dauntless"
 ],
 "stager(allstageclear)": [
+"STAGER (ALL STAGE CLEAR)"
+],
+"stagerallstageclear": [
 "STAGER (ALL STAGE CLEAR)"
 ],
 "stargateextreme": [
@@ -1532,6 +1835,9 @@
 "swansong": [
 "Swan Song"
 ],
+"synthesis": [
+"Synthesis."
+],
 "synthesis.": [
 "Synthesis."
 ],
@@ -1544,8 +1850,8 @@
 "syuten": [
 "syūten"
 ],
-"t(tau)": [
-"τ (tau)"
+"syūten": [
+"syūten"
 ],
 "tabootearsyouup2017": [
 "taboo tears you up 2017"
@@ -1583,7 +1889,13 @@
 "themessage": [
 "The Message"
 ],
+"therafttaughtmeyourheartwillalwaysfindaway": [
+"The 'Raft' taught me: your heart will always find a way."
+],
 "thesurvivor(gameedit)": [
+"The Survivor (Game Edit)"
+],
+"thesurvivorgameedit": [
 "The Survivor (Game Edit)"
 ],
 "theultimacy": [
@@ -1595,6 +1907,9 @@
 "tic!tac!toe!": [
 "Tic! Tac! Toe!"
 ],
+"tictactoe": [
+"Tic! Tac! Toe!"
+],
 "tiemedowngently": [
 "Tie me down gently"
 ],
@@ -1602,6 +1917,9 @@
 "Tiferet"
 ],
 "to:aliceliddell": [
+"To: Alice Liddell"
+],
+"toaliceliddell": [
 "To: Alice Liddell"
 ],
 "tothefurthestdream": [
@@ -1622,14 +1940,26 @@
 "trappolabewitching": [
 "trappola bewitching"
 ],
+"trckmater": [
+"Tr!cK Ma?tEr"
+],
 "trpno": [
 "TRPNO"
+],
+"trrricksters": [
+"Trrricksters!!"
 ],
 "trrricksters!!": [
 "Trrricksters!!"
 ],
 "tsukinimurakumo,hananikaze": [
 "Tsuki ni Murakumo, Hana ni Kaze"
+],
+"tsukinimurakumohananikaze": [
+"Tsuki ni Murakumo, Hana ni Kaze"
+],
+"ttau": [
+"τ (tau)"
 ],
 "turbocharger": [
 "Turbocharger"
@@ -1640,10 +1970,16 @@
 "u.a.d": [
 "U.A.D"
 ],
+"uad": [
+"U.A.D"
+],
 "ultimatetaste": [
 "Ultimate taste"
 ],
 "ultradiaxon-n3": [
+"ultradiaxon-N3"
+],
+"ultradiaxonn3": [
 "ultradiaxon-N3"
 ],
 "un": [
@@ -1664,6 +2000,9 @@
 "vainspire": [
 "Vainspire"
 ],
+"valhalla0": [
+"Valhalla:0"
+],
 "valhalla:0": [
 "Valhalla:0"
 ],
@@ -1676,10 +2015,16 @@
 "vectoa": [
 "VECTOЯ"
 ],
+"vectoя": [
+"VECTOЯ"
+],
 "vexaria": [
 "Vexaria"
 ],
 "vicious[anti]heroism": [
+"Vicious [ANTi] Heroism"
+],
+"viciousantiheroism": [
 "Vicious [ANTi] Heroism"
 ],
 "viciousheroism": [
@@ -1700,10 +2045,16 @@
 "viyella'stears": [
 "Viyella's Tears"
 ],
+"viyellastears": [
+"Viyella's Tears"
+],
 "voyagetothefuture": [
 "Voyage to the Future"
 ],
 "vulcanus": [
+"Vulcānus"
+],
+"vulcānus": [
 "Vulcānus"
 ],
 "w4": [
@@ -1727,6 +2078,12 @@
 "welcome,queenoffiction.": [
 "Welcome, Queen of Fiction."
 ],
+"welcomequeenoffiction": [
+"Welcome, Queen of Fiction."
+],
+"wereallgonnadie": [
+"We're All Gonna Die"
+],
 "wishuponasnow": [
 "Wish Upon a Snow"
 ],
@@ -1736,8 +2093,8 @@
 "won'tbackdown": [
 "Won't Back Down"
 ],
-"world.execute(me):": [
-"world.execute(me);"
+"wontbackdown": [
+"Won't Back Down"
 ],
 "world.execute(me);": [
 "world.execute(me);"
@@ -1745,14 +2102,26 @@
 "worldender": [
 "World Ender"
 ],
-"worldfragmentsil(radioedit)": [
+"worldexecuteme": [
+"world.execute(me);"
+],
+"worldfragmentsiii(radioedit)": [
 "World Fragments III(radio edit)"
 ],
-"worldfragmentsill(radioedit)": [
+"worldfragmentsiiiradioedit": [
+"World Fragments III(radio edit)"
+],
+"worldfragmentsillradioedit": [
+"World Fragments III(radio edit)"
+],
+"worldfragmentsilradioedit": [
 "World Fragments III(radio edit)"
 ],
 "worldvanquisher": [
 "World Vanquisher"
+],
+"x": [
+"[X]"
 ],
 "xanatos": [
 "Xanatos"
@@ -1772,6 +2141,9 @@
 "yomibito_shirazu": [
 "yomibito_shirazu"
 ],
+"yomibitoshirazu": [
+"yomibito_shirazu"
+],
 "yosakurafubuki": [
 "Yosakura Fubuki"
 ],
@@ -1781,7 +2153,7 @@
 "yourvoiceso...feat.such": [
 "Your voice so... feat. Such"
 ],
-"yourvoiceso..feat.such": [
+"yourvoicesofeatsuch": [
 "Your voice so... feat. Such"
 ],
 "yuardina": [
@@ -1793,13 +2165,49 @@
 "zephyrlasting": [
 "zephyrlasting"
 ],
+"~_+": [
+"~_+"
+],
+"ävril-flickaikrans-": [
+"Ävril -Flicka i krans-"
+],
+"͟͝͞ií̕": [
+" ͟͝͞Ⅱ́̕ "
+],
 "αterlβus": [
 "αterlβus"
+],
+"γuarδina": [
+"γuarδina"
 ],
 "λzaleλ": [
 "ΛZΛLEΛ"
 ],
-"已至。": [
+"λzλleλ": [
+"ΛZΛLEΛ"
+],
+"μ": [
+"μ"
+],
+"οδυσσεια": [
+"ΟΔΥΣΣΕΙΑ"
+],
+"τ(tau)": [
+"τ (tau)"
+],
+"τtau": [
+"τ (tau)"
+],
+"ω4": [
+"ω4"
+],
+"⊥⊬": [
+"⊥⊬"
+],
+"〇、": [
+"〇、"
+],
+"已至": [
 "......已至。"
 ]
 }
