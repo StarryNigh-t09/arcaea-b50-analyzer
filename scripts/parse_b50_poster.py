@@ -344,7 +344,8 @@ def best_title(profiles, lines, allowed=None):
     best, ratio = None, 0.0
     for ln in lines:
         n = norm(MANUAL_ALIAS.get(ln.lower().strip(), ln))
-        if len(n) < 3:
+        # 中文曲名两个字很常见（`已至`），不能按 3 个字一刀切
+        if len(n) < 3 and not (len(n) >= 2 and re.search(r'[\u4e00-\u9fff]', n)):
             continue
         for k, p in keyed:
             if not k:
@@ -623,6 +624,23 @@ def parse_image(path):
                 cand = [x for x in profiles if x['song_id'] == m['song_id'] and x['difficulty'] == m['difficulty']]
                 if cand:
                     p = cand[0]
+        if not p and not title_lines and diff and const is not None:
+            # 符号型曲名（`⊥⊬`、`〇、`）OCR 完全认不出来，一行文字都没有。
+            # 用「同难度同定数 + 曲名里没有字母数字」缩小到唯一一首；有 P 物量再验一下比例。
+            sym = [x for x in profiles
+                   if x['difficulty'] == diff and abs(x['constant'] - const) < 0.001
+                   and not re.search(r'[A-Za-z0-9]', x['title'] or '')]
+            if len(sym) > 1:
+                mm = None
+                for t in texts:
+                    q = re.search(r'P\s*(\d{3,4})', t.replace(' ', ''))
+                    if q:
+                        mm = int(q.group(1))
+                        break
+                if mm:
+                    sym = [x for x in sym if x.get('notes') and 0.95 <= mm / x['notes'] <= 1.01] or sym
+            if len(sym) == 1:
+                p = sym[0]
         if not p:
             nm = MANUAL_ALIAS.get(' '.join(title_lines).lower().strip(), ' '.join(title_lines).strip())
             if const and ptt_poster is not None:
