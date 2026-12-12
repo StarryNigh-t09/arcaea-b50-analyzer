@@ -72,7 +72,7 @@ def linfit(xs, ys):
     return s, my - s * mx
 
 
-def analyse(b50, owned_extra=None, ptt_override=None, prefer_b50=False):
+def analyse(b50, owned_extra=None, ptt_override=None):
     prof, by_id, by_title = load()
     entries = []
     for e in (b50.get('best') or []) + (b50.get('recent') or []):
@@ -81,29 +81,19 @@ def analyse(b50, owned_extra=None, ptt_override=None, prefer_b50=False):
             continue
         ptt = single_ptt(p['constant'], int(e['score']), e.get('status') or 'TC')
         entries.append({'p': p, 'score': int(e['score']), 'status': e.get('status') or 'TC', 'ptt': ptt,
-                        'in_best': e in (b50.get('best') or []), 'ark': bool(e.get('ark'))})
+                        'in_best': e in (b50.get('best') or [])})
     if not entries:
         raise SystemExit('b50 里一条都没解析出来')
     best = sorted([e for e in entries if e['in_best']], key=lambda x: -x['ptt'])[:50]
-    for e in entries:                      # 真正进了 B50 的才算（补录表要按这个标）
+    for e in entries:                      # 真正进了 B50 的才算
         e['in_b50'] = e in best
     pts = [e['ptt'] for e in best]
     top, rest = pts[:10], pts[10:]
     denom = 2 * len(top) + len(rest)
     b50_val = (2 * sum(top) + sum(rest)) / denom if denom else 0.0
     poster_ptt = (b50.get('player') or {}).get('ptt')
-    # poster_ptt 会低估：RankHub 缺新曲数据，新曲成绩进不了 B50 但真实 PTT 算进去了
-    # prefer_b50：补录了 RankHub 缺的谱之后，海报的 PTT 就是错的，改用重算的 B50
-    if prefer_b50 and poster_ptt:
-        # 补录只加「增量」：海报的 PTT 是游戏内真值，只把补录带来的 B50 提升加上去
-        plain = [e for e in best if not e.get('ark')]
-        pt = [e['ptt'] for e in plain]
-        top2, rest2 = pt[:10], pt[10:]
-        d2 = 2 * len(top2) + len(rest2)
-        b50_plain = (2 * sum(top2) + sum(rest2)) / d2 if d2 else b50_val
-        overall = ptt_override or (poster_ptt + max(0.0, b50_val - b50_plain))
-    else:
-        overall = ptt_override or (b50_val if prefer_b50 else (poster_ptt or b50_val))
+    # 海报的 PTT 是游戏内真值，优先用；海报没有这个字段就按算出来的 B50 兜底
+    overall = ptt_override or (poster_ptt or b50_val)
     synthetic = [e for e in best if e['p'].get('synthetic')]
 
     # 1) 四维能力：看「打这些维度吃重的谱时，比定数多拿了多少」，再扣掉个人平均
@@ -501,7 +491,7 @@ def chart_svg(history):
                n, str(rows[-1].get('ts', ''))[:16].replace('T', ' ')))
 
 
-def html(rep, b50, src_img, history=None, extras_html='', b50_table=''):
+def html(rep, b50, src_img, history=None):
     A = rep['ability']
     ov = rep['overall']
     history = history or []
@@ -624,7 +614,6 @@ th{{color:var(--mut);font-weight:500}}
     <div class="sub" style="margin-top:6px">游戏内 PTT {rep['overall']:.4f}{(' · 海报 ' + format(rep['poster_ptt'], '.4f')) if rep.get('poster_ptt') else ''} · 单曲 PTT 均值 {sum(e['ptt'] for e in rep['entries'])/max(1,len(rep['entries'])):.3f}</div></div>
   <div class="card"><div class="sub">四维能力（按该维度打得好的成绩估）</div>{dims_html}</div>
 </div>
-{extras_html}
 <h2>历史趋势</h2>
 <div class="card">{chart_svg(history)}</div>
 
@@ -636,9 +625,8 @@ th{{color:var(--mut);font-weight:500}}
 <div class="card"><table><tr><th>曲目</th><th>难度</th><th>最吃维度</th><th>社区标签</th><th>曲包</th></tr>{prac_rows or '<tr><td colspan=6>没有合适的练习对象</td></tr>'}</table></div>
 <h2>曲包：能练的谱最多的几个</h2>
 <div class="card"><table><tr><th>曲包</th><th>可选谱数</th><th>首选</th></tr>{pack_rows}</table></div>
-{b50_table}
 <div class="foot">维度定数 = 官方定数 ± 该谱在同等级带内相对该维度的强弱（截断 ±0.8）。<br>
-底力 = 物量密度；爆发 = 1 秒峰值密度 + 位移率；协调 = 多押密度 + 纵连占比；读谱 = 变速次数 + 变速后密度波动。四维定数都拿 428 张社区标签做过 AUC 验收（0.84 / 0.88 / 0.81 / 0.61）。</div>
+底力 = 物量密度；爆发 = 1 秒峰值密度 + 位移率；协调 = 多押密度 + 纵连占比；读谱 = 变速次数 + 变速后密度波动。四维定数都拿 421 张社区标签做过 AUC 验收（底力 0.61 / 读谱 0.54 / 协调 0.56 / 爆发 0.63）。</div>
 </div></html>'''
 
 
