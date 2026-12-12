@@ -25,7 +25,6 @@ sys.path.insert(0, os.path.join(BASE, 'lib'))
 from parse_b50_poster import parse_image  # noqa: E402
 import paths  # noqa: E402
 import history
-import ark  # noqa: E402
 import recommend2  # noqa: E402
 
 USER = paths.user_dir()          # 个人数据：历史 / 上传原图 / 上次结果 / 日志
@@ -125,7 +124,6 @@ def parse_multipart(body, ctype):
 
 LAST_JSON = os.path.join(USER, 'last.json')
 LAST_PAGE = os.path.join(USER, 'last_report.html')
-ARK_JSON = os.path.join(USER, 'ark_scores.json')   # 方舟包补录的分数
 
 
 def read_last():
@@ -162,30 +160,6 @@ def same_person(a, b):
     return da[:n] == db[:n]
 
 
-def ark_extras():
-    """方舟包补录的条目（没填就是空）。"""
-    try:
-        return ark.to_entries(ark.load_scores(ARK_JSON))
-    except Exception:
-        return []
-
-
-def apply_ark(b50):
-    """把补录条目并进 best，返回 (新 b50, 条目)。"""
-    ex = ark_extras()
-    if not ex:
-        return b50, []
-    b = dict(b50)
-    b['best'] = list(b50.get('best') or []) + ex
-    return b, ex
-
-
-def ark_rows(rep, ex):
-    """从 analyse 结果里挑出补录的那些（按 song_id 认）。"""
-    ids = {e.get('song_id') for e in ex}
-    return [e for e in (rep.get('entries') or []) if (e.get('p') or {}).get('song_id') in ids]
-
-
 def topbar(pid, ts, prev, n):
     """顶部条：当前玩家 + 时间 + 上传新图按钮（粘在页面顶上）。"""
     when = str(ts).replace('T', ' ')[:16]
@@ -198,9 +172,7 @@ def topbar(pid, ts, prev, n):
         'font-size:13px;color:#9aa0b5;backdrop-filter:blur(8px)">'
         f'<b style="color:#e6e8f0;font-size:14px">{htmlmod.escape(str(pid))}</b>'
         f'<span>{when} 的分析 · 识别 {n} 张</span>{extra}'
-        '<a href="/ark" style="margin-left:auto;background:#2a2f45;color:#cfd4e6;text-decoration:none;'
-        'padding:6px 14px;border-radius:8px">方舟补录</a>'
-        '<a href="/upload" style="background:#7c5cff;color:#fff;text-decoration:none;'
+        '<a href="/upload" style="margin-left:auto;background:#7c5cff;color:#fff;text-decoration:none;'
         'padding:6px 14px;border-radius:8px">上传新图</a>'
         '<a href="/quit" style="color:#8b90a3;text-decoration:none;padding:6px 10px">退出</a></div>')
 
@@ -260,13 +232,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, INDEX)
         elif self.path in ('/upload', '/upload.html'):
             self._send(200, INDEX)
-        elif self.path.split('?')[0] == '/ark':
-            try:
-                songs = ark.load_charts(BASE)
-                page = ark.form_page(songs, ark.load_scores(ARK_JSON))
-            except Exception:
-                page = '<pre>' + htmlmod.escape(traceback.format_exc()) + '</pre>'
-            self._send(200, page)
         elif self.path == '/quit':
             self._send(200, QUIT_PAGE)
             threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -274,34 +239,6 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, 'not found')
 
     def do_POST(self):
-        if self.path == '/ark':
-            length = int(self.headers.get('Content-Length') or 0)
-            body = self.rfile.read(length).decode('utf-8', 'replace')
-            q = urllib.parse.parse_qs(body, keep_blank_values=True)
-            scores = {}
-            for k, vs in q.items():
-                if not k.startswith('s__'):
-                    continue
-                _, sid, diff = k.split('__', 2)
-                val = (vs[0] or '').replace(',', '').replace(' ', '').strip()
-                if not val:
-                    continue
-                if not val.isdigit():
-                    continue
-                n = int(val)
-                if not (0 < n <= 10_000_000):
-                    continue
-                clear = f'c__{sid}__{diff}' in q
-                scores.setdefault(sid, {})[diff] = {'score': n, 'clear': clear}
-            ark.save_scores(ARK_JSON, scores)
-            try:
-                rebuild_last()
-            except Exception:
-                pass
-            self.send_response(303)
-            self.send_header('Location', '/')
-            self.end_headers()
-            return
         if self.path != '/analyze':
             self._send(404, 'not found')
             return
@@ -336,18 +273,14 @@ class Handler(BaseHTTPRequestHandler):
                 ptt_in = None
             if ptt_in and not (5.0 <= ptt_in <= 14.0):
                 ptt_in = None
-            b50, ark_ex = apply_ark(b50)
-            rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in,
-                                     prefer_b50=bool(ark_ex))
+            rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
             pid = (b50.get('player') or {}).get('id') or 'unknown'
             prev = (read_last() or {}).get('pid')
             if prev and same_person(prev, pid):
                 pid = prev           # 同一人：OCR 抖动的写法统一成上次那个，别触发切换
             ts = time.strftime('%Y-%m-%dT%H:%M:%S')
             hist = history.add(pid, history.make(pid, rep, fname))
-            page = recommend2.html(rep, b50, fname, history=hist,
-                                   extras_html=(ark.section(ark_rows(rep, ark_ex), rep) if ark_ex else ''),
-                                   b50_table=(ark.final_table(rep) if ark_ex else ''))
+            page = recommend2.html(rep, b50, fname, history=hist)
             page = inject(page, topbar(pid, ts, prev, len(b50.get('audit') or [])))
             json.dump(b50, open(os.path.join(USER, 'b50.json'), 'w', encoding='utf-8'),
                       ensure_ascii=False, indent=1)
@@ -436,13 +369,8 @@ def rebuild_last():
     b50 = {'player': {'name': pid, 'id': pid, 'ptt': rec.get('ptt')},
            'best': raw, 'recent': [], 'audit': [], 'unresolved': []}
     try:
-        b50, ark_ex = apply_ark(b50)
-        # 历史里的 ptt 不含方舟包；有补录时必须重算，不能拿旧 ptt 覆盖
-        rep = recommend2.analyse(b50, ptt_override=(None if ark_ex else rec.get('ptt')),
-                                 prefer_b50=bool(ark_ex))
-        page = recommend2.html(rep, b50, None, history=rows,
-                               extras_html=(ark.section(ark_rows(rep, ark_ex), rep) if ark_ex else ''),
-                                   b50_table=(ark.final_table(rep) if ark_ex else ''))
+        rep = recommend2.analyse(b50, ptt_override=rec.get('ptt'))
+        page = recommend2.html(rep, b50, None, history=rows)
         page = inject(page, topbar(pid, lj.get('ts') or '', None, len(raw)))
         open(LAST_PAGE, 'w', encoding='utf-8').write(page)
         print('已用最新历史重画上次结果，共 %d 次记录' % len(rows))
