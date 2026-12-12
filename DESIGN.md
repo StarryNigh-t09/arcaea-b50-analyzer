@@ -56,27 +56,44 @@ hat = 地面单点 + 长条 + 每个 arctap + 弧线条数（同一 (t0,t1) 的�
 - 结果仍系统性高 8~12%（inkar-usi 418/463、Fallensquare 765/703、Testify BYD 2265/2221），
   所以**显示的物量用官方 chartmeta，解析计数只用来算分布形状**。
 
-## 4. 维度定数（`scripts/build_dims2.py`）
+## 4. 维度定数（`scripts/build_dims4.py`，v1.2 起）
 
-### 4.1 先切「大段」
-1 秒窗、0.5 秒步长的密度曲线 → 阈值 `max(3.0, 0.55 × 该谱 90 分位)` → 保留 ≥6 秒的密集段，间隔 ≤3 秒的合并。
-低密度休息段丢掉。整谱没有这种段就退回全程。目的：长曲的水段不稀释底力。
+### 4.1 训练数据
+421 张带社区标签的谱（维基攻略 + note 文章，`data/tags.json`），标签是 `stamina/reading/coordination/burst` 这类。
+标签不是「绝对强度」而是「这张谱相对吃哪一维」。
 
-### 4.2 五个原始量（只在大段内量）
+### 4.2 特征先扣定数
+20 个候选特征（nps、peak1/peak4、dens_mean8、high_sec、dens_cv、chord_rate、jack_frac、jump_rate、
+arc_ratio、arctap_ratio、hold_ratio、timing_rate、bpm_seg_nps_sd、c_jack…）。
+
+每个特征先对**官方定数**做一次线性回归，取残差再按标准差归一：
+只回答「同样定数下，谁更吃这一维」，不重复官方定数已经说明的事。
+
+### 4.3 每维一个逻辑回归
+用交叉验证选特征、定权重（`--dry` 只写 `data/dims_v4.json`）：
+
 ```
-stamina      = 平均密度 × (活跃秒/60)^0.35 + 6 × 高密度帧占比(密度≥6)
-reading      = 天键占比×10 + 蛇键混搭窗口比×6 + min(3, 变速次数/6)
-coordination = 多押密度(次/秒)×6 + 蛇键混搭窗口比×4
-burst        = 大段内 2 秒窗峰值键数
+stamina      = 0.56·jump + 0.11·denscv + 0.17·arctap − 0.12·holdr − 0.31·arcr
+reading      = 1.00·denscv − 0.50·holdr
+coordination = 0.46·nps + 0.35·denscv − 0.14·c_jack
+burst        = 0.41·chordr + 0.39·jump − 0.35·arcr
 ```
 
-### 4.3 归一化（v1.1 改）
-**每个等级用它自己的全部谱面**做稳健归一化，不再合并档位：
-- 中心 = 中位数 `med`，尺度 = `1.4826 × MAD`（MAD = 中位数绝对偏差，比标准差抗离群值）；
-- 该等级样本 <8 张或 MAD 退化时，借用样本更多的相邻等级的尺度（不合并样本）；
-- `z = (raw − med) / 尺度`，`维度定数 = 官方定数 + 0.42 × clip(z, ±1.9)`，再截断到「定数 ±0.8」。
+端到端（含四维中心化、四舍五入到 0.1）对标签的 AUC：
 
-所以官方 9.0 的谱会出「底力 9.3、读谱 8.7」这种。全库 sd ≈ 0.38。
+| 维度 | v3（手工配方） | v4 | 标签数 |
+|---|---|---|---|
+| 底力 stamina | 0.466 | **0.609** | 117 |
+| 读谱 reading | 0.528 | **0.538** | 235 |
+| 协调 coordination | 0.443 | **0.557** | 59 |
+| 爆发 burst | 0.544 | **0.628** | 58 |
+
+「读谱」标签最泛（235 张里很多只是「有怪配置」），所以这一维提升最小；协调/爆发样本只有 50 多张，数字噪声大。
+
+### 4.4 仍然遵守的两条约束
+- **四维中心化**：先减掉这张谱四个 z 的均值，再 `维度定数 = 官方定数 + 0.42 × z`，
+  保证四维平均 = 官方定数（2026-12-04 用户要求）。
+- **12 档不做区分**：样本太少，四维一律等于官方定数。
 
 ## 5. 配置指数（`parse_aff.py: finger()`）
 
@@ -175,19 +192,13 @@ est(p) ≤ PTT              （模型认为低于你的平均水准）
 b50 里出现过的曲包 = 已买。网页版可以额外输入包名（或 `data/owned_packs.json`），
 曲包 id → 中文名/英文名都支持模糊匹配。Memory Archive（`single`）永远排除。
 
-## 12.5 方舟补录（`lib/ark.py`，v1.1.0）
+## 12.5 方舟补录（v1.1.0 加入，v1.2.0 已删除）
 
-RankHub 的曲库里没有 Arknights 联动包（pack id `arknights`，含 Radiant / Speed of Light 等 8 首）
-以及 `renegadeark`，共 9 首 34 张谱。海报不显示它们，算出的 PTT 会偏低。
+v1.1.0 时 RankHub 的曲库没有 Arknights 联动包（`arknights` + `renegadeark`，9 首 34 张），
+海报算出的 PTT 会偏低，所以做了一个页内手填分的补录功能（`lib/ark.py`）。
 
-- 补录数据存 `%LOCALAPPDATA%\ArcaeaB50\ark_scores.json`：`{song_id: {difficulty: {score, clear}}}`。
-- 每条按单曲 ptt 规则换成 `{song_id, difficulty, score, status}`（`clear=false` → Track Lost，没有 0.2 加成），
-  带 `ark: true` 标记并入 `b50['best']`。
-- B50 排序：`analyse(b50, prefer_b50=True)` 用「重算值」作 `overall`；
-  最终 PTT = 海报 PTT + max(0, 补录后 B50 值 − 去掉补录条目重算的 B50 值)，
-  即海报是游戏内真值，只把增量加上去。
-- 入榜判定：`analyse` 排完前 50 后写 `e['in_b50']`，补录表按条目身份读，不按 PTT 数值比（数值会撞车）。
-- 报告多两段：`ark.section()`（每条的单曲 PTT / 状态 / 是否真进 B50）、`ark.final_table()`（补录后的 50 行总表）。
+2026-12-12 RankHub 收录了这只包，用户要求删掉。现在 `ark_scores.json` 不再读取，
+解析、推荐、报告里都没有补录分支；保留这份文档只为解释历史版本的行为。
 
 ## 13. 参数总表
 
