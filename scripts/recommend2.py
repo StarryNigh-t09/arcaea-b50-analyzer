@@ -23,6 +23,7 @@ import sys
 BASE = os.environ.get('ARCAEA_HOME') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE, 'lib'))
 from ptt import single_ptt, score_for_ptt  # noqa: E402
+import packs as pack_lib  # noqa: E402
 
 D = lambda *p: os.path.join(BASE, 'data', *p)
 DIM_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'burst': '爆发'}
@@ -37,7 +38,8 @@ TAG_CN = {'stamina': '底力', 'reading': '读谱', 'coordination': '协调', 'b
 
 
 def load():
-    prof = json.load(open(D('chart_profiles.json'), encoding='utf-8'))['charts']
+    with open(D('chart_profiles.json'), encoding='utf-8') as fh:
+        prof = json.load(fh)['charts']
     by_id = {(p['song_id'], p['difficulty']): p for p in prof}
     by_title = {}
     for p in prof:
@@ -72,8 +74,12 @@ def linfit(xs, ys):
     return s, my - s * mx
 
 
-def analyse(b50, owned_extra=None, ptt_override=None):
+def analyse(b50, owned_extra=None, ptt_override=None, excluded_packs=None):
     prof, by_id, by_title = load()
+    pack_names = pack_lib.display_names(prof)
+    for p in prof:
+        if p.get('pack'):
+            p['pack_display'] = pack_names.get(p['pack']) or p.get('pack_name') or p['pack']
     entries = []
     for e in (b50.get('best') or []) + (b50.get('recent') or []):
         p = resolve(e, by_id, by_title)
@@ -146,19 +152,30 @@ def analyse(b50, owned_extra=None, ptt_override=None):
     owned = {}
     for e in entries:
         owned.setdefault(e['p'].get('pack') or '?', []).append(e['p']['title'])
+    # single（单曲）不是曲包，'?' 是合成/未识别谱；都不计入已确认曲包。
+    owned.pop('single', None)
+    owned.pop('?', None)
     # 手动补充已购曲包（用户在页面上填的包名，或 data/owned_packs.json）
-    name2id = {}
-    for p in prof:
-        if p.get('pack'):
-            name2id[(p.get('pack_name') or '').strip().lower()] = p['pack']
-            name2id[p['pack'].strip().lower()] = p['pack']
+    id2name = pack_names
     manual = []
     for raw in (owned_extra or []):
-        k = str(raw).strip().lower()
-        pid = name2id.get(k)
-        if pid and pid not in owned:
-            owned.setdefault(pid, [])
-            manual.append(pid)
+        for pid in pack_lib.resolve([raw], profiles=prof):
+            if pid not in owned:
+                owned.setdefault(pid, [])
+                manual.append(pid)
+    # 被玩家排除的曲包（借号/活动误入等）：从 owned 里剔除，后续推荐/练习都看不到
+    if excluded_packs:
+        excl = set()
+        raw_excl = [excluded_packs] if isinstance(excluded_packs, str) else (excluded_packs or [])
+        for raw in raw_excl:
+            if not str(raw or '').strip():
+                continue
+            found = pack_lib.resolve([raw], profiles=prof)
+            if found:
+                excl.update(found)
+            else:
+                excl.add(str(raw).strip())
+        owned = {k: v for k, v in owned.items() if k not in excl}
     played = {(e['p']['song_id'], e['p']['difficulty']) for e in entries}
 
     comfort = int(overall * 10) / 10.0
@@ -408,7 +425,7 @@ def analyse(b50, owned_extra=None, ptt_override=None):
         st['sum'] += val
         if st['best'] is None or val > st['best'].get('value', st['best'].get('dtot', 0) * 100):
             st['best'] = c
-    packs = [{'pack': k, 'pack_name': (v['best']['p'].get('pack_name') if v['best'] else k),
+    packs = [{'pack': k, 'pack_name': (v['best']['p'].get('pack_display') if v['best'] else id2name.get(k, k)),
               'n': v['n'], 'avg': v['sum'] / v['n'], 'best': v['best']}
              for k, v in pack_stat.items()]
     packs.sort(key=lambda x: -x['n'] * 0.5 - x['avg'])
@@ -417,7 +434,9 @@ def analyse(b50, owned_extra=None, ptt_override=None):
             'entries': entries, 'pushes': pushes, 'practices': practices,
             'challenges': [], 'by_config': by_config,
             'comfort': comfort, 'avg_const': avg_const, 'packs': packs, 'c_star': c_star,
-            'owned': {k: v for k, v in owned.items()}, 'manual_packs': manual}
+            'owned': {k: v for k, v in owned.items()}, 'manual_packs': manual,
+            'owned_pack_names': sorted({id2name.get(k, k) for k in owned
+                                        if k and k not in ('?', 'single')})}
 
 
 def fmt(n):
@@ -536,7 +555,7 @@ def html(rep, b50, src_img, history=None):
                 conf = '<span class="dim">已打过</span>'
             push_rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
         <td>{now}</td><td>{fmt(x['node'])}</td><td>{estc}</td><td>{conf}</td><td class="up">+{x['dtot']:.4f}</td>
-        <td>{DIM_CN.get(x['match'], x['match'])}</td><td>{p.get('pack_name') or ''}</td></tr>'''
+        <td>{DIM_CN.get(x['match'], x['match'])}</td><td>{p.get('pack_display') or p.get('pack_name') or ''}</td></tr>'''
             shown += 1
 
     prac_rows = ''
@@ -548,7 +567,7 @@ def html(rep, b50, src_img, history=None):
         kind = '<span class="tag">巩固</span>' if c.get('replay') else '<span class="tag new">新谱</span>'
         prac_rows += f'''<tr><td>{kind} {x['title']}</td><td>{x['difficulty']} {x['constant']}</td>
         <td>主练 <b>{DIM_CN[fd]}</b> {dc[fd]}（你 {A[fd]:.2f}）</td>
-        <td>{tags or '—'}</td><td>{x.get('pack_name') or ''}</td></tr>'''
+        <td>{tags or '—'}</td><td>{x.get('pack_display') or x.get('pack_name') or ''}</td></tr>'''
 
     cfg_html = ''
     for g in rep.get('by_config', []):
@@ -556,7 +575,7 @@ def html(rep, b50, src_img, history=None):
         for it in g['items']:
             p = it['p']
             rows += f'''<tr><td>{p['title']}</td><td>{p['difficulty']} {p['constant']}</td>
-            <td class="up">{it['score']:.2f}</td><td>{p.get('pack_name') or ''}</td></tr>'''
+            <td class="up">{it['score']:.2f}</td><td>{p.get('pack_display') or p.get('pack_name') or ''}</td></tr>'''
         cfg_html += (f'<div class="card" style="margin-bottom:12px"><div class="sub" '
                      f'style="margin-bottom:6px">{g["label"]}</div><table><tr><th>曲目</th>'
                      f'<th>难度</th><th>该配置强度</th><th>曲包</th></tr>'
@@ -580,6 +599,9 @@ def html(rep, b50, src_img, history=None):
                 '%s —— 没有维度数据，只计入 PTT，不参与推荐/练习。</div>'
                 % (len(unresolved), '、'.join(parts)))
 
+    owned_names = rep.get('owned_pack_names') or sorted({
+        (e['p'].get('pack_display') or e['p'].get('pack_name') or e['p'].get('pack')) for e in rep['entries']
+        if (e['p'].get('pack_display') or e['p'].get('pack_name') or e['p'].get('pack'))})
     return f'''<!doctype html><html lang="zh"><meta charset="utf-8">
 <title>Arcaea b50 分析</title>
 <style>
@@ -607,7 +629,7 @@ th{{color:var(--mut);font-weight:500}}
 <h1>Arcaea b50 分析</h1>
 <div class="sub">来源：{os.path.basename(src_img or 'b50')} · 参与计算 {len(rep['entries'])} 条 ·
 已确认曲包 {len(rep['owned'])} 个 · 舒适线 {rep['comfort']:.1f}<br>
-已购：{(', '.join(sorted({(e['p'].get('pack_name') or e['p'].get('pack')) for e in rep['entries'] if (e['p'].get('pack_name') or e['p'].get('pack'))})))}</div>
+已购：{(', '.join(owned_names))}</div>
 {warn}
 <div class="grid">
   <div class="card"><div class="sub">当前 PTT（Best50）</div><div class="big">{ov:.4f}</div>
@@ -650,7 +672,7 @@ def main():
     js['practices'] = [{'title': c['p']['title'], 'difficulty': c['p']['difficulty'],
                         'constant': c['p']['constant'], 'est_ptt': round(c['est'], 3),
                         'dim_consts': c['p']['dim_consts'], 'pack': c['p'].get('pack'),
-                        'pack_name': c['p'].get('pack_name'),
+                        'pack_name': c['p'].get('pack_display') or c['p'].get('pack_name'),
                         'tags': [t['tag'] for t in (c['p']['tags'] or [])]}
                        for c in rep['practices']]
     js['packs'] = [{'pack': p['pack'], 'name': p['pack_name'], 'n': p['n']} for p in rep['packs']]
