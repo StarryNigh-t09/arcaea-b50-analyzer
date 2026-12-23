@@ -302,6 +302,46 @@ def load_profiles():
     return [x for x in p if x.get('constant')]
 
 
+def resolve_symbol_title(profiles, diff, const, texts, idx=None):
+    """符号型曲名（没有字母数字）的兜底解析。
+
+    同难度同定数下唯一才直接命中；多于一首时只用 P 物量做安全消歧，
+    仍不能唯一确定就返回 None 并打印明确警告，绝不静默挑第一首。
+    返回 (profile_or_None, info_or_None)。
+    """
+    sym = [x for x in profiles
+           if x['difficulty'] == diff and abs(x['constant'] - const) < 0.001
+           and not re.search(r'[A-Za-z0-9]', x['title'] or '')]
+    if not sym:
+        return None, None
+    if len(sym) == 1:
+        return sym[0], None
+
+    notes = None
+    for t in texts:
+        m = re.search(r'P\s*(\d{3,4})', t.replace(' ', ''))
+        if m:
+            notes = int(m.group(1))
+            break
+    matched = []
+    if notes:
+        matched = [x for x in sym if x.get('notes') and 0.95 <= notes / x['notes'] <= 1.01]
+    if len(matched) == 1:
+        info = {'reason': 'ambiguous_symbol_title', 'resolved_by': 'notes',
+                'notes': notes, 'candidates': [x['title'] for x in sym]}
+        print(f'[parse_b50_poster] #{idx if idx is not None else "?"} 符号曲名多候选，'
+              f'按 P 物量 {notes} 唯一命中：{matched[0]["title"]}', file=sys.stderr, flush=True)
+        return matched[0], info
+
+    cands = matched or sym
+    info = {'reason': 'ambiguous_symbol_title', 'resolved_by': None,
+            'notes': notes, 'candidates': [x['title'] for x in cands]}
+    print(f'[parse_b50_poster] #{idx if idx is not None else "?"} 符号曲名无法唯一匹配 '
+          f'({diff} {const})：{len(cands)} 首候选 {info["candidates"]}；'
+          f'P 物量={notes}；按未命中处理', file=sys.stderr, flush=True)
+    return None, info
+
+
 def best_title(profiles, lines, allowed=None):
     import difflib
     global OCR_MAP
@@ -624,23 +664,11 @@ def parse_image(path):
                 cand = [x for x in profiles if x['song_id'] == m['song_id'] and x['difficulty'] == m['difficulty']]
                 if cand:
                     p = cand[0]
+        sym_info = None
         if not p and not title_lines and diff and const is not None:
             # 符号型曲名（`⊥⊬`、`〇、`）OCR 完全认不出来，一行文字都没有。
-            # 用「同难度同定数 + 曲名里没有字母数字」缩小到唯一一首；有 P 物量再验一下比例。
-            sym = [x for x in profiles
-                   if x['difficulty'] == diff and abs(x['constant'] - const) < 0.001
-                   and not re.search(r'[A-Za-z0-9]', x['title'] or '')]
-            if len(sym) > 1:
-                mm = None
-                for t in texts:
-                    q = re.search(r'P\s*(\d{3,4})', t.replace(' ', ''))
-                    if q:
-                        mm = int(q.group(1))
-                        break
-                if mm:
-                    sym = [x for x in sym if x.get('notes') and 0.95 <= mm / x['notes'] <= 1.01] or sym
-            if len(sym) == 1:
-                p = sym[0]
+            # 同难度同定数下唯一才命中；多候选必须能安全消歧，否则记未命中。
+            p, sym_info = resolve_symbol_title(profiles, diff, const, texts, idx=idx)
         if not p:
             nm = MANUAL_ALIAS.get(' '.join(title_lines).lower().strip(), ' '.join(title_lines).strip())
             if const and ptt_poster is not None:
@@ -651,8 +679,11 @@ def parse_image(path):
                              'difficulty': diff, 'constant': const, 'score': int(round(v / 1000.0)) * 1000,
                              'status': 'TC', 'poster_idx': idx, 'poster_ptt': ptt_poster,
                              'pack': None, 'pack_name': None, 'synthetic': True})
-            unresolved.append({'idx': idx, 'texts': texts, 'title': nm,
-                               'difficulty': diff, 'constant': const, 'synthetic': bool(const)})
+            u = {'idx': idx, 'texts': texts, 'title': nm,
+                 'difficulty': diff, 'constant': const, 'synthetic': bool(const)}
+            if sym_info:
+                u.update({'reason': sym_info['reason'], 'candidates': sym_info['candidates']})
+            unresolved.append(u)
             continue
 
         if ptt_poster is not None and p['constant']:
