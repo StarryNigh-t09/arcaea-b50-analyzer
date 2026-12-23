@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(BASE, 'lib'))
 from parse_b50_poster import parse_image  # noqa: E402
 import paths  # noqa: E402
 import history
+import packs  # noqa: E402
 import recommend2  # noqa: E402
 
 USER = paths.user_dir()          # 个人数据：历史 / 上传原图 / 上次结果 / 日志
@@ -172,9 +173,111 @@ def topbar(pid, ts, prev, n):
         'font-size:13px;color:#9aa0b5;backdrop-filter:blur(8px)">'
         f'<b style="color:#e6e8f0;font-size:14px">{htmlmod.escape(str(pid))}</b>'
         f'<span>{when} 的分析 · 识别 {n} 张</span>{extra}'
-        '<a href="/upload" style="margin-left:auto;background:#7c5cff;color:#fff;text-decoration:none;'
+        '<a href="/packs" style="margin-left:auto;background:#222638;color:#cfd3e6;text-decoration:none;'
+        'padding:6px 12px;border-radius:8px">曲包</a>'
+        '<a href="/upload" style="background:#7c5cff;color:#fff;text-decoration:none;'
         'padding:6px 14px;border-radius:8px">上传新图</a>'
         '<a href="/quit" style="color:#8b90a3;text-decoration:none;padding:6px 10px">退出</a></div>')
+
+
+def parse_form(body, ctype):
+    """解析 POST 表单（urlencoded 或 multipart/form-data），返回 {name: [values...]}。"""
+    out = {}
+    if 'multipart/form-data' in (ctype or ''):
+        m = re.search(r'boundary=([^;]+)', ctype or '')
+        if not m:
+            return out
+        sep = b'--' + m.group(1).strip('"').encode()
+        for part in body.split(sep):
+            head, _, val = part.partition(b'\r\n\r\n')
+            mm = re.search(rb'name="([^"]*)"', head)
+            if not mm:
+                continue
+            name = mm.group(1).decode('utf-8', 'replace')
+            out.setdefault(name, []).append(val.rstrip(b'\r\n').decode('utf-8', 'ignore'))
+        return out
+    try:
+        qs = urllib.parse.parse_qs(body.decode('utf-8', 'ignore'), keep_blank_values=True)
+    except Exception:
+        qs = {}
+    for k, v in qs.items():
+        out[k] = [str(x) for x in v]
+    return out
+
+
+def packs_page(pid=None, saved=False):
+    """曲包管理页：列出所有非 single 曲包及当前状态，可勾选手动添加 / 排除。"""
+    st = read_last()
+    if not pid:
+        pid = (st or {}).get('pid') or 'unknown'
+    cfg = packs.load(pid)
+    manual, excluded = set(cfg['manual']), set(cfg['excluded'])
+    try:
+        inferred = packs.infer_from_history(pid)
+    except Exception:
+        inferred = set()
+    try:
+        active = packs.effective(pid)
+    except Exception:
+        active = sorted((inferred | manual) - excluded)
+    rows_html = ''
+    for pk in packs.all_packs():
+        k = pk['id']
+        if k in excluded:
+            label, color = '已排除', '#f87171'
+        elif k in manual:
+            label, color = '手动添加', '#4ade80'
+        elif k in inferred:
+            label, color = '历史推测', '#7fb0ff'
+        else:
+            label, color = '未拥有', '#8b90a3'
+        ek = htmlmod.escape(k)
+        rows_html += (
+            f'<tr><td>{htmlmod.escape(pk["name"])} '
+            f'<span class="dim">({ek} · {pk["count"]} 谱)</span></td>'
+            f'<td><span style="color:{color}">{label}</span></td>'
+            f'<td><input type="checkbox" name="manual" value="{ek}"{" checked" if k in manual else ""}></td>'
+            f'<td><input type="checkbox" name="excluded" value="{ek}"{" checked" if k in excluded else ""}></td></tr>')
+    note = ''
+    if not st:
+        note = '<div class="warn">还没有分析记录，暂按「未拥有」显示；上传一次 b50 后会自动按历史推测。</div>'
+    banner = ''
+    if saved:
+        banner = '<div class="ok">已保存。上次分析报告已按新曲包设置刷新（若已有历史记录）。</div>'
+    return f'''<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>已购曲包管理 · Arcaea b50</title>
+<style>
+body{{margin:0;background:#0e0f14;color:#e6e8f0;font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding:28px}}
+.wrap{{max-width:1080px;margin:0 auto}}
+h1{{font-size:22px;margin:0 0 4px}}
+.sub,.dim{{color:#8b90a3;font-size:13px}}
+.card{{background:#171923;border:1px solid #262a38;border-radius:14px;padding:16px;margin-top:16px}}
+table{{width:100%;border-collapse:collapse}}
+th,td{{text-align:left;padding:8px 6px;border-bottom:1px solid #262a38;font-size:13px}}
+th{{color:#8b90a3;font-weight:500}}
+.ok{{margin-top:14px;background:#1b2a20;border:1px solid #2b5a3b;color:#9be7b5;padding:10px 12px;border-radius:10px;font-size:13px}}
+.warn{{margin-top:14px;background:#2a1d1d;border:1px solid #5a2b2b;color:#ffb4b4;padding:10px 12px;border-radius:10px;font-size:13px}}
+.actions{{display:flex;align-items:center;gap:12px;margin-top:16px}}
+button{{padding:10px 22px;border:0;border-radius:10px;background:#7c5cff;color:#fff;font-size:14px;cursor:pointer}}
+a.back{{color:#9aa0b5;text-decoration:none}}
+</style>
+<div class="wrap">
+<a class="back" href="/">← 返回分析结果</a>
+<h1>已购曲包管理</h1>
+<div class="sub">玩家 <b style="color:#e6e8f0">{htmlmod.escape(str(pid))}</b> ·
+当前生效曲包 {len(active)} 个：{htmlmod.escape('、'.join(p['name'] for p in packs.all_packs() if p['id'] in set(active)) or '无')}<br>
+历史推测来自该玩家过往全部 b50 记录与当前结果；手动添加 / 排除会覆盖推测。排除优先于手动添加；单曲包（single）不参与管理。</div>
+{banner}{note}
+<form method="post" action="/packs">
+<input type="hidden" name="pid" value="{htmlmod.escape(str(pid))}">
+<div class="card"><table>
+<tr><th>曲包</th><th>来源状态</th><th>手动添加</th><th>排除</th></tr>
+{rows_html}
+</table></div>
+<div class="actions"><button type="submit">保存</button>
+<span class="sub">勾选「手动添加」表示已购；勾选「排除」表示从历史推测中剔除（排除优先）。</span></div>
+</form>
+</div></html>'''
 
 
 def inject(page, bar):
@@ -191,6 +294,14 @@ class Server(ThreadingHTTPServer):
     # 导致「双击两次」时悄悄起两个服务。关掉它，端口被占就老老实实报错。
     allow_reuse_address = False
     daemon_threads = True
+    # 浏览器启动时会先开几个探测/预连接，空连接被直接关掉属于正常情况。
+    # 接收队列给大一点，连接错误只吞掉，避免 exe 的 app.log 里刷 10054 堆栈。
+    request_queue_size = 32
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -223,7 +334,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path in ('/', '/index.html'):
+        route = urllib.parse.urlsplit(self.path)
+        if route.path == '/packs':
+            q = urllib.parse.parse_qs(route.query)
+            pid = (q.get('pid') or [''])[0].strip() or None
+            saved = (q.get('saved') or [''])[0] in ('1', 'true')
+            self._send(200, packs_page(pid, saved=saved))
+        elif self.path in ('/', '/index.html'):
             # 打开就先显示上一次的结果；没有才给上传页
             st = read_last()
             if st and os.path.exists(LAST_PAGE):
@@ -239,7 +356,25 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, 'not found')
 
     def do_POST(self):
-        if self.path != '/analyze':
+        route_path = urllib.parse.urlsplit(self.path).path
+        if route_path == '/packs':
+            length = int(self.headers.get('Content-Length') or 0)
+            body = self.rfile.read(length)
+            form = parse_form(body, self.headers.get('Content-Type', ''))
+            lj = read_last() or {}
+            pid = (form.get('pid') or [''])[0].strip() or lj.get('pid') or 'unknown'
+            manual = packs.resolve(form.get('manual') or [])
+            excluded = packs.resolve(form.get('excluded') or [])
+            packs.save(pid, manual, excluded)
+            if lj.get('pid') and (lj.get('pid') == pid or same_person(lj.get('pid'), pid)):
+                rebuild_last()
+            loc = '/packs?saved=1' + (('&pid=' + urllib.parse.quote(pid)) if pid else '')
+            self.send_response(302)
+            self.send_header('Location', loc)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        if route_path != '/analyze':
             self._send(404, 'not found')
             return
         length = int(self.headers.get('Content-Length') or 0)
@@ -258,14 +393,38 @@ class Handler(BaseHTTPRequestHandler):
         try:
             b50 = parse_image(kept)
             ctype = self.headers.get('Content-Type', '')
-            extra = [x.strip() for x in re.split(r'[,，、\n]', field_value(body, ctype, 'packs')) if x.strip()]
-            if not extra:
+            pid = (b50.get('player') or {}).get('id') or 'unknown'
+            prev = (read_last() or {}).get('pid')
+            if prev and same_person(prev, pid):
+                pid = prev           # 同一人：OCR 抖动的写法统一成上次那个，别触发切换
+            rows = history.load(pid)
+            # 表单里填的曲包（包名或 id）合并进该玩家的 manual
+            raw_tokens = [x.strip() for x in re.split(r'[,，、;；\n]', field_value(body, ctype, 'packs')) if x.strip()]
+            cfg = packs.load(pid)
+            if raw_tokens:
+                added = packs.resolve(raw_tokens)
+                if added:
+                    manual = list(cfg['manual'])
+                    for pk in added:
+                        if pk not in manual:
+                            manual.append(pk)
+                    if manual != cfg['manual']:
+                        cfg = packs.save(pid, manual, cfg['excluded'])
+            # 旧版 data/owned_packs.json 兜底（仅当表单没填曲包时）
+            extra_legacy = []
+            if not raw_tokens:
                 cfgp = os.path.join(BASE, 'data', 'owned_packs.json')
                 if os.path.exists(cfgp):
                     try:
-                        extra = json.load(open(cfgp, encoding='utf-8'))
+                        vals = json.load(open(cfgp, encoding='utf-8'))
+                        extra_legacy = packs.resolve(vals) if isinstance(vals, list) else []
                     except Exception:
-                        extra = []
+                        extra_legacy = []
+            extra = packs.effective(pid, extra_raw=(b50.get('best') or []) + (b50.get('recent') or []),
+                                    history_rows=rows)
+            for pk in extra_legacy:
+                if pk not in extra and pk not in cfg['excluded']:
+                    extra.append(pk)
             pv = field_value(body, ctype, 'ptt').strip()
             try:
                 ptt_in = float(pv) if pv else None
@@ -273,11 +432,8 @@ class Handler(BaseHTTPRequestHandler):
                 ptt_in = None
             if ptt_in and not (5.0 <= ptt_in <= 14.0):
                 ptt_in = None
-            rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in)
-            pid = (b50.get('player') or {}).get('id') or 'unknown'
-            prev = (read_last() or {}).get('pid')
-            if prev and same_person(prev, pid):
-                pid = prev           # 同一人：OCR 抖动的写法统一成上次那个，别触发切换
+            rep = recommend2.analyse(b50, owned_extra=extra, ptt_override=ptt_in,
+                                     excluded_packs=cfg['excluded'])
             ts = time.strftime('%Y-%m-%dT%H:%M:%S')
             hist = history.add(pid, history.make(pid, rep, fname))
             page = recommend2.html(rep, b50, fname, history=hist)
@@ -369,7 +525,10 @@ def rebuild_last():
     b50 = {'player': {'name': pid, 'id': pid, 'ptt': rec.get('ptt')},
            'best': raw, 'recent': [], 'audit': [], 'unresolved': []}
     try:
-        rep = recommend2.analyse(b50, ptt_override=rec.get('ptt'))
+        cfg = packs.load(pid)
+        owned = packs.effective(pid, extra_raw=raw, history_rows=rows)
+        rep = recommend2.analyse(b50, owned_extra=owned, ptt_override=rec.get('ptt'),
+                                 excluded_packs=cfg['excluded'])
         page = recommend2.html(rep, b50, None, history=rows)
         page = inject(page, topbar(pid, lj.get('ts') or '', None, len(raw)))
         open(LAST_PAGE, 'w', encoding='utf-8').write(page)
@@ -391,8 +550,29 @@ def _kill_others():
         return False
 
 
-def _start_server():
+def _probe_self(url, timeout=1.5):
+    """请求本机服务的 /__whoami；读完响应并主动关闭，避免留半截探测连接。"""
     import urllib.request
+    req = urllib.request.Request(url + '/__whoami', headers={'Connection': 'close'})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode('utf-8'))
+
+
+def _open_when_ready(url, timeout=15):
+    """确认本服务真的能应答后再开浏览器，避免首次 GET 撞上启动竞态。"""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if _probe_self(url, 1.0).get('app') == 'arcaea-b50':
+                _open_browser(url)
+                return
+        except Exception:
+            pass
+        time.sleep(0.15)
+    print('服务启动超时，请手动打开：' + url, flush=True)
+
+
+def _start_server():
     srv, port = None, None
     # 8765 起的一段端口常被 Windows 的 Hyper-V 动态端口保留（WinError 10013），
     # 所以失败时依次换 18080 段和 9001 段，不能只看「是不是已经开着一个」。
@@ -408,8 +588,7 @@ def _start_server():
                 continue        # 被系统保留的端口，直接换下一个
             # 端口被占：多半是已经开着一个，直接把它打开，不重复起服务
             try:
-                raw = urllib.request.urlopen(f'http://127.0.0.1:{cand}/__whoami', timeout=1.5).read(200)
-                info = json.loads(raw.decode('utf-8'))
+                info = _probe_self(f'http://127.0.0.1:{cand}', 1.5)
             except Exception:
                 continue
             if info.get('app') != 'arcaea-b50':
@@ -435,7 +614,7 @@ def _start_server():
 
     url = f'http://127.0.0.1:{port}'
     print(f'Arcaea b50 分析器已启动： {url}')
-    threading.Timer(1.0, lambda: _open_browser(url)).start()
+    threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
